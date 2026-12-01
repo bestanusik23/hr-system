@@ -247,6 +247,7 @@ export default function EvaluationForm({ evalId, onClose, onSaved }: Props) {
   const canDeputyAct   = !!(user && hasRole(user, "deputy","deputyHR","admin")       && ev?.status === "pending_deputy");
   const canHRAct       = !!(user && hasRole(user, "hr","admin")                      && ev?.status === "pending_hr");
   const canFinalAct    = !!(user && hasRole(user, "deputyHR","admin")                && ev?.status === "pending_final");
+  const canHRReeval    = !!(user && hasRole(user, "hr","admin")                      && ev?.status === "pending_final");
   const canPrint       = !!(user && hasRole(user, "hr","admin","deputyHR")           && ev?.status === "approved");
 
   async function save(action: string) {
@@ -281,6 +282,7 @@ export default function EvaluationForm({ evalId, onClose, onSaved }: Props) {
       hr_acknowledge:               "✅ HR รับทราบเรียบร้อย",
       final_approve:                "✅ อนุมัติขั้นสุดท้ายเรียบร้อย",
       final_reject:                 "❌ ไม่อนุมัติ — ส่งกลับแก้ไขเรียบร้อย",
+      hr_reevaluate:                "↩ ดึงกลับมาให้ HR ประเมินใหม่แล้ว",
       save:                         "✅ บันทึกเรียบร้อยแล้ว",
     };
     onSaved(ACTION_MSG[action]);
@@ -660,6 +662,12 @@ export default function EvaluationForm({ evalId, onClose, onSaved }: Props) {
                   {saving ? "กำลังส่ง…" : "รับทราบและส่งต่อ →"}
                 </button>
               </>
+            )}
+            {canHRReeval && (
+              <button onClick={() => { if (confirm("ดึงใบประเมินกลับมาให้ HR ประเมินใหม่? แก้คะแนนส่วนของ HR แล้วกด 'รับทราบและส่งต่อ' อีกครั้ง")) save("hr_reevaluate"); }}
+                disabled={saving} style={btnOutline("#7c3aed")}>
+                ↩ ประเมินใหม่ (HR)
+              </button>
             )}
             {canFinalAct && (
               <>

@@ -315,6 +315,22 @@ export const onRequestPut: PagesFunction<Env> = async (ctx) => {
     return Response.json({ ok: true });
   }
 
+  // ── HR re-evaluates: a form waiting for final approval goes back to the HR step ──
+  // so HR can change its scores and send it on again with hr_acknowledge.
+  if (action === "hr_reevaluate") {
+    if (!hasRole(user, "hr", "admin")) return forbidden;
+    if (ev.status !== "pending_final") return conflict("ประเมินใหม่ได้เฉพาะใบที่รออนุมัติขั้นสุดท้าย");
+    await ctx.env.HR_DB.prepare(
+      "UPDATE evaluations SET status='pending_hr', updated_at=datetime('now') WHERE id=?"
+    ).bind(id).run();
+    try {
+      await ctx.env.HR_DB.prepare(
+        "INSERT INTO activity_log (user_id, actor_name, module, action, entity_type, entity_id, detail) VALUES (?,?,'eval','hr_reevaluate','evaluation',?,?)"
+      ).bind(user.id, user.full_name, id, note ?? null).run();
+    } catch { /* ignore */ }
+    return Response.json({ ok: true });
+  }
+
   // ── STEP 4a: Final deputy approves → approved ───────────────────
   if (action === "final_approve") {
     if (!hasRole(user, "deputyHR", "admin")) return forbidden;
