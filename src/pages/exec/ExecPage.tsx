@@ -293,7 +293,7 @@ export default function ExecPage() {
   // HR KPI section (5 core metrics, selectable period)
   // "overview" (12-month trend per KPI) is the landing view; "month"/"year" show the
   // existing single-period card grid + drill-down + print report.
-  const [kpiViewMode, setKpiViewMode]     = useState<"overview" | "month" | "year">("overview");
+  const [kpiViewMode, setKpiViewMode]     = useState<"overview" | "month" | "year" | "onepage">("overview");
   const [kpiPeriodType, setKpiPeriodType] = useState<"month" | "year">("month");
   const [kpiMonth, setKpiMonth]           = useState(currentYM);
   const [kpiYear, setKpiYear]             = useState(() => String(new Date().getFullYear()));
@@ -622,11 +622,11 @@ export default function ExecPage() {
       {/* 7 ตัวชี้วัด HR KPI */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center",
         flexWrap: "wrap", gap: 10, marginBottom: 12, marginTop: 6 }}>
-        <SectionTitle icon="🎯">7 ตัวชี้วัด HR KPI{kpiViewMode !== "overview" && kpiData ? ` — ${kpiData.period_label}` : ""}</SectionTitle>
+        <SectionTitle icon="🎯">7 ตัวชี้วัด HR KPI{(kpiViewMode === "month" || kpiViewMode === "year") && kpiData ? ` — ${kpiData.period_label}` : ""}</SectionTitle>
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
           <div style={{ display: "flex", background: "#f1f5f9", borderRadius: 8, padding: 3 }}>
-            {([["overview", "ภาพรวมรายปี"], ["month", "รายเดือน"], ["year", "รายปี"]] as const).map(([t, label]) => (
-              <button key={t} onClick={() => { setKpiViewMode(t); if (t !== "overview") setKpiPeriodType(t); }}
+            {([["overview", "ภาพรวมรายปี"], ["month", "รายเดือน"], ["year", "รายปี"], ["onepage", "สรุป 1 หน้า (A4)"]] as const).map(([t, label]) => (
+              <button key={t} onClick={() => { setKpiViewMode(t); if (t === "month" || t === "year") setKpiPeriodType(t); }}
                 style={{ padding: "6px 14px", borderRadius: 6, border: "none", fontFamily: "inherit",
                   fontSize: 12, fontWeight: kpiViewMode === t ? 700 : 400, cursor: "pointer",
                   background: kpiViewMode === t ? "#0038C6" : "transparent",
@@ -635,7 +635,7 @@ export default function ExecPage() {
               </button>
             ))}
           </div>
-          {kpiViewMode !== "overview" && (kpiPeriodType === "month" ? (
+          {(kpiViewMode === "month" || kpiViewMode === "year") && (kpiPeriodType === "month" ? (
             <input type="month" value={kpiMonth} onChange={e => setKpiMonth(e.target.value)}
               style={{ padding: "7px 12px", borderRadius: 7, border: "1.5px solid #c4cfee",
                 fontSize: 13, fontFamily: "inherit", outline: "none", background: "#fff" }} />
@@ -646,7 +646,7 @@ export default function ExecPage() {
               {yearOptions.map(y => <option key={y} value={y}>{Number(y) + 543}</option>)}
             </select>
           ))}
-          {kpiViewMode !== "overview" && (
+          {(kpiViewMode === "month" || kpiViewMode === "year") && (
             <button onClick={openPrintDialog} disabled={!kpiData}
               style={{ padding: "7px 16px", borderRadius: 7, border: "none",
                 background: kpiData ? "#0038C6" : "#c4cfee", color: "#fff", fontWeight: 700, fontSize: 12,
@@ -658,6 +658,11 @@ export default function ExecPage() {
       </div>
       {kpiViewMode === "overview" ? (
         <ExecYearlyOverview />
+      ) : kpiViewMode === "onepage" ? (
+        // One-page A4 executive summary (public/executive.html, gated + logged by functions/executive.ts).
+        // It shows counts only (no names); the iframe sizes itself to its content.
+        <iframe src="/executive" title="สรุปผู้บริหาร HR 1 หน้า (A4)" allowFullScreen
+          style={{ display: "block", width: "100%", height: 900, border: 0, borderRadius: 12, background: "transparent" }} />
       ) : kpiLoading || !kpiData ? (
         <div style={{ textAlign: "center", padding: 40, color: "#94a3b8" }}>กำลังโหลด KPI…</div>
       ) : (() => {

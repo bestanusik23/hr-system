@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HR Executive Dashboard | โรงพยาบาลเชียงรายราม</title>
+<link rel="icon" href="data:,"><!-- ไม่ให้เบราว์เซอร์ขอ /favicon.ico -->
+<style>
+/* ฟอนต์: ใช้ฟอนต์ที่มีในเครื่อง ไม่โหลดจากภายนอก */
+:root{
+ --blue:#0038C6;--blue-d:#002a96;--sky:#26A9E0;--grey:#E6E7E8;
+ --ink:#14213d;--muted:#5d6b82;--line:#e3e8f2;--bg:#f2f5fb;--paper:#fff;
+ --green:#16a34a;--orange:#d97706;--red:#dc2626;
+ --shadow:0 1px 2px rgba(20,33,61,.05),0 6px 18px rgba(0,56,198,.06);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:'Sarabun','Noto Sans Thai','Leelawadee UI','Tahoma',system-ui,sans-serif;font-size:14px;line-height:1.45}
+.num{font-family:'JetBrains Mono','Cascadia Mono','Consolas',ui-monospace,monospace;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.wrap{max-width:1560px;margin:auto;padding:0 20px 24px}
+.hero{background:linear-gradient(120deg,var(--blue-d),var(--blue) 55%,#1a6fe0);color:#fff;margin:0 -20px 16px;padding:18px 20px 16px;position:relative;overflow:hidden}
+.hero:after{content:"";position:absolute;right:-60px;top:-80px;width:280px;height:280px;border-radius:50%;background:radial-gradient(circle,rgba(38,169,224,.45),transparent 70%)}
+.header{display:flex;align-items:center;justify-content:space-between;gap:14px;position:relative;z-index:1;max-width:1520px;margin:auto}
+.brand{display:flex;align-items:center;gap:14px}
+.mark{width:48px;height:48px;background:#fff;color:var(--blue);border-radius:12px;display:grid;place-items:center;font-weight:800;font-size:19px;box-shadow:0 4px 12px rgba(0,0,0,.18)}
+h1{font-size:24px;line-height:1.2;margin:0;font-weight:700;letter-spacing:-.01em}
+.sub{color:#cfe0ff;font-size:12.5px;margin-top:3px}
+.tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tools label{color:#cfe0ff;font-size:12px}
+.tools select,.tools button{font:inherit;font-size:13px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);border-radius:8px;padding:7px 12px;color:#fff}
+.tools select option{color:var(--ink)}
+.tools button{cursor:pointer;transition:.15s}.tools button:hover{background:rgba(255,255,255,.24)}
+.tools button.primary{background:#fff;color:var(--blue);border-color:#fff;font-weight:600}
+html:fullscreen{overflow-y:auto!important;background:var(--bg)}
+.headline{max-width:1520px;margin:14px auto 0;position:relative;z-index:1;font-size:14.5px;color:#fff;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);border-radius:10px;padding:9px 14px}
+.headline b{color:#fff}
+.scope{max-width:1520px;margin:6px auto 0;position:relative;z-index:1;font-size:12.5px;color:#cfe0ff}
+.banner{display:none;max-width:1520px;margin:0 auto 12px;background:#fff7e6;border:1px solid #f5d28a;color:#8a5a00;border-radius:10px;padding:8px 14px;font-size:13px}
+.banner.show{display:block}.banner.err{background:#fdecee;border-color:#f0a7b0;color:var(--red);font-weight:600}
+
+.kpis{display:grid;grid-template-columns:repeat(7,1fr);gap:10px;margin-bottom:12px}
+.kpi,.panel{background:var(--paper);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow)}
+.kpi{padding:12px 13px;min-width:0;position:relative;overflow:hidden}
+.kpi:before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--c,var(--blue))}
+.kpi.good{--c:var(--green)}.kpi.bad{--c:var(--red)}.kpi.warn{--c:var(--orange)}.kpi.none{--c:#94a3b8}
+.klabel{color:var(--muted);font-size:11.5px;line-height:1.3;min-height:30px}
+.kvalue{font-size:clamp(18px,1.9vw,28px);font-weight:700;line-height:1.2;margin:4px 0 2px;white-space:nowrap;overflow:hidden;color:var(--c,var(--blue))}
+.kvalue small{font-size:12px;font-weight:500;color:var(--muted);margin-left:4px;font-family:'Sarabun','Leelawadee UI','Tahoma',sans-serif;letter-spacing:0}
+.kbar{height:5px;background:#eaeef7;border-radius:9px;overflow:hidden;margin:5px 0 4px;position:relative}.kbar i{display:block;height:100%;background:var(--c,var(--blue));border-radius:9px}
+.kfoot{font-size:11px;color:var(--muted);line-height:1.35}
+.badge{display:inline-block;font-size:10px;padding:0 6px;border-radius:9px;background:#fff7e6;color:#8a5a00;margin-left:4px;vertical-align:1px}
+
+.grid{display:grid;grid-template-columns:1.6fr 1fr;gap:12px;margin-bottom:12px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+.panel{padding:15px 16px;min-width:0}
+.panel h2{font-size:15px;margin:0 0 12px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:700}
+.panel h2 .n{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:7px;background:var(--blue);color:#fff;font-size:12px;margin-right:8px;font-style:normal}
+.tag{font-size:11px;padding:3px 9px;border-radius:20px;background:#eef3ff;color:var(--blue);font-weight:500;white-space:nowrap}
+.minis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.mini{border:1px solid #edf1fa;background:#f8faff;border-radius:10px;padding:7px 8px 4px;min-width:0}
+.mini .t{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini svg{width:100%;height:70px;display:block}
+.legend{display:flex;gap:14px;font-size:11.5px;color:var(--muted);margin-top:8px;flex-wrap:wrap}
+.dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.metric{padding:9px 11px;background:#f6f8fd;border-radius:10px;border:1px solid #edf1fa;min-width:0}
+.metric span{display:block;color:var(--muted);font-size:11.5px}
+.metric b{font-size:18px;display:block;line-height:1.3;white-space:nowrap}
+.metric small{font-size:11px;color:var(--muted)}
+.section-label{font-size:12px;color:var(--muted);font-weight:600;margin:12px 0 6px}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.barlist{display:grid;gap:7px}
+.barrow{display:grid;grid-template-columns:1fr 70px 28px;align-items:center;gap:8px;font-size:12px}
+.barrow>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.barrow b{text-align:right}
+.track{height:8px;background:#eaeef7;border-radius:20px;overflow:hidden}
+.fill{height:100%;background:var(--blue);border-radius:20px}.fill.sky{background:var(--sky)}.fill.orange{background:var(--orange)}.fill.green{background:var(--green)}.fill.red{background:var(--red)}
+.find{display:flex;gap:7px;align-items:flex-start;font-size:12px;margin:0 0 7px}
+.find i{flex:none;width:7px;height:7px;border-radius:50%;background:var(--red);margin-top:6px}.find i.ok{background:var(--green)}
+.empty{color:var(--muted);font-size:12px}
+.list{margin:0;padding-left:18px;font-size:12px}.list li{margin:4px 0}
+.notes{background:#f1f6ff;border-left:4px solid var(--sky);padding:8px 11px;border-radius:8px;font-size:12px;margin-top:10px;color:#25324d}
+.privacy{font-size:11.5px;color:var(--muted);margin-top:8px}
+.foot{font-size:11px;color:var(--muted);text-align:right;margin-top:8px}
+
+@media screen and (max-width:980px){.kpis{grid-template-columns:repeat(4,1fr)}.grid,.grid3{grid-template-columns:1fr}}
+@media screen and (max-width:640px){.header{flex-direction:column;align-items:flex-start}.kpis{grid-template-columns:repeat(2,1fr)}.minis,.metrics,.split{grid-template-columns:repeat(2,1fr)}}
+
+@page{size:A4 landscape;margin:6mm}
+@media print{
+ body{background:#fff;font-size:9px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ .wrap{max-width:none;padding:0 4px}.hero{margin:0 -4px 5px;padding:6px 10px}.hero:after{display:none}
+ .mark{width:26px;height:26px;font-size:11px;border-radius:6px}h1{font-size:14px}.sub{font-size:8px}.tools{display:none}
+ .headline{font-size:8.5px;padding:3px 8px;margin-top:4px}.scope{font-size:8px;margin-top:2px}
+ .banner:not(.show){display:none!important}.banner.show{font-size:8px;padding:2px 8px;margin:0 0 4px}
+ .kpis{gap:4px;margin-bottom:4px}.kpi{padding:4px 6px;box-shadow:none;border-radius:7px}.klabel{font-size:7.5px;min-height:20px}.kvalue{font-size:15px;margin:1px 0}.kvalue small{font-size:7.5px}.kfoot{font-size:7px}.kbar{height:4px;margin:2px 0}.badge{font-size:6.5px}
+ .grid,.grid3{gap:5px;margin-bottom:4px}.panel{padding:5px 7px;box-shadow:none;border-radius:7px}.panel h2{font-size:10px;margin-bottom:4px}.panel h2 .n{width:15px;height:15px;font-size:8px;border-radius:4px}.tag{font-size:7px;padding:1px 6px}
+ .minis{gap:4px}.mini{padding:3px 4px 1px;border-radius:5px}.mini .t{font-size:7px}.mini svg{height:72px}.legend{font-size:7px;margin-top:2px}
+ .metrics{gap:4px}.metric{padding:3px 5px;border-radius:5px}.metric span{font-size:7px}.metric b{font-size:11px}.metric small{display:none}
+ .section-label{font-size:7.5px;margin:4px 0 2px}.barlist{gap:2px}.barrow{font-size:7.5px;grid-template-columns:1fr 50px 18px;gap:4px}.track{height:5px}
+ .find,.list,.notes,.empty,.privacy{font-size:7.5px}.find{margin-bottom:2px}.find i{width:5px;height:5px;margin-top:3px}.list li{margin:1px 0}.notes{padding:3px 5px;margin-top:3px}.privacy{margin-top:3px}.foot{font-size:7px;margin-top:2px}
+ .kpi,.panel{break-inside:avoid}
+}
+</style></head>
+<body><main class="wrap">
+<div class="hero">
+ <header class="header">
+  <div class="brand"><div class="mark">HR</div><div><h1>HR Executive Dashboard</h1><div class="sub">ทรัพยากรบุคคล · โรงพยาบาลเชียงรายราม · 7 ตัวชี้วัดตามรายงานประจำเดือน (FM-HRD-02-08)</div></div></div>
+  <div class="tools"><label for="month">งวด</label><select id="month"></select><button class="primary" id="print">พิมพ์ A4</button><button id="reload">โหลดข้อมูลใหม่</button><button id="fullscreen" hidden>เต็มจอ</button></div>
+ </header>
+ <div class="headline" id="headline">กำลังโหลดข้อมูล…</div>
+ <div class="scope" id="scope"></div>
+</div>
+<div class="banner" id="banner"></div>
+
+<section class="kpis" id="kpis"></section>
+
+<section class="grid">
+<article class="panel"><h2><span><i class="n">1</i>แนวโน้ม 7 ตัวชี้วัด รายเดือน</span><span class="tag" id="trendTag"></span></h2><div class="minis" id="minis"></div>
+<div class="legend"><span><i class="dot" style="background:#16a34a"></i>ผ่านเป้า</span><span><i class="dot" style="background:#d97706"></i>ใกล้เป้า</span><span><i class="dot" style="background:#dc2626"></i>ต่ำกว่าเป้า</span><span><i class="dot" style="background:#14213d;height:2px;vertical-align:3px"></i>เส้นเป้าหมาย</span><span>แท่งเข้ม = งวดที่เลือก</span></div></article>
+<article class="panel"><h2><span><i class="n">2</i>กำลังคนเข้า–ออก</span><span class="tag" id="moveTag"></span></h2><div class="metrics" id="moveMetrics"></div>
+<div class="split"><div><div class="section-label">เริ่มงานใหม่ตามตำแหน่ง</div><div class="barlist" id="hireBars"></div></div><div><div class="section-label">ลาออกตามตำแหน่ง</div><div class="barlist" id="resignBars"></div></div></div></article>
+</section>
+
+<section class="grid3">
+<article class="panel"><h2><span><i class="n">3</i>ตัวชี้วัดที่ต้องติดตาม</span><span class="tag">เทียบเป้าหมาย</span></h2><div id="actions"></div></article>
+<article class="panel"><h2><span><i class="n">4</i>ประเมินผล · อบรม</span></h2><div class="metrics" id="devMetrics"></div><div class="section-label">ความพึงพอใจรายหลักสูตร (ต่ำสุดก่อน)</div><div class="barlist" id="satBars"></div></article>
+<article class="panel"><h2><span>หลักเกณฑ์ · ข้อมูล</span></h2><ul class="list"><li>ตัวเลขทุกข้อมาจากสูตรเดียวกับรายงาน "สรุปผลการทำงานประจำเดือน" (FM-HRD-02-08) ในหน้า Executive Dashboard รวมค่าที่ HR บันทึกแทน (มีป้าย "บันทึกเอง")</li><li>งวดเดือน = วันที่ 26 ของเดือนก่อน ถึง 25 ของเดือนนั้น</li><li>เป้าหมาย: ลาออก ≤ 5% · ความพึงพอใจ ≥ 90% · อบรมตามแผน ≥ 90% · ข้ออื่น 100%</li><li>กราฟแนวโน้มใช้ข้อมูลชุดเดียวกับ "ภาพรวมรายปี" (ข้อประเมินตามกำหนดในกราฟนับความครอบคลุมการประเมิน)</li></ul><div class="privacy">แสดงเฉพาะจำนวนและตำแหน่งงาน · ไม่แสดงชื่อ เลขบัตร หรือเลขใบประกอบวิชาชีพ · ประมวลผลในเบราว์เซอร์ ไม่ส่งข้อมูลออกภายนอก</div><div class="foot" id="dataStamp"></div></article>
+</section>
+</main>
+<script>
+/* แดชบอร์ดผู้บริหาร HR (A4 แนวนอน 1 หน้า) — อ่านสดจาก /api/exec/kpi และ /api/exec/kpi-yearly ของแอป
+   7 ตัวชี้วัด / เป้าหมาย / การใช้ค่าที่บันทึกแทน ยกมาจาก src/pages/exec/ExecPage.tsx (printMonthlyExecReport)
+   และ ExecYearlyOverview.tsx — ถ้าแก้ที่นั่นต้องแก้ที่นี่ด้วย
+   PDPA: API ส่งรายชื่อมาด้วย หน้านี้ใช้เฉพาะจำนวนและตำแหน่ง ไม่แสดงชื่อ */
+const DEFS=[
+ {key:'turnover',label:'ร้อยละพนักงานลาออก',target:5,low:true},
+ {key:'eval_coverage',label:'ร้อยละพนักงานใหม่ที่ได้รับการประเมินตามกำหนด',target:100},
+ {key:'orientation',label:'ร้อยละพนักงานใหม่ที่ผ่านการอบรมปฐมนิเทศ',target:100},
+ {key:'satisfaction',label:'ร้อยละความพึงพอใจของผู้ได้รับการอบรม',target:90},
+ {key:'probation_pass',label:'ร้อยละพนักงานใหม่ที่ผ่านการประเมินผลปฏิบัติงาน',target:100},
+ {key:'training_plan',label:'ร้อยละที่อบรมตามแผน',target:90},
+ {key:'license',label:'ร้อยละของบุคลากรที่มีใบประกอบวิชาชีพถูกต้อง',target:100}];
+const TM=['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+const TMF=['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
+const $=id=>document.getElementById(id);
+const fmt=n=>Number(n||0).toLocaleString('th-TH',{maximumFractionDigits:1});
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pctTxt=p=>p==null?'—':fmt(p)+'%';
+/* สีตามเป้า — ตรงกับ pctColor ใน ExecYearlyOverview.tsx */
+function tone(p,d){if(p==null)return 'none';const ok=d.low?p<=d.target:p>=d.target;if(ok)return 'good';return (d.low?p<=d.target*2:p>=d.target-15)?'warn':'bad'}
+const TONE_HEX={good:'#16a34a',warn:'#d97706',bad:'#dc2626',none:'#94a3b8'};
+
+let K=null,Y=null,Ycache={},loadedAt=null;
+async function getJSON(url){let res;try{res=await fetch(url,{credentials:'same-origin',cache:'no-store'})}catch(e){throw new Error('เชื่อมต่อไม่ได้')}
+ if(res.status===401)throw new Error('กรุณาเข้าสู่ระบบใหม่');if(res.status===403)throw new Error('ไม่มีสิทธิ์ดูตัวชี้วัด HR');
+ const d=await res.json().catch(()=>null);if(!res.ok||!d||!d.ok)throw new Error((d&&d.error)||('HTTP '+res.status));return d}
+function setBanner(t,err){const b=$('banner');b.textContent=t;b.className='banner'+(t?' show':'')+(err?' err':'')}
+function populateMonths(){const sel=$('month'),now=new Date();let opts='';
+ for(let i=0;i<24;i++){const d=new Date(now.getFullYear(),now.getMonth()-i,1),k=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+  opts+=`<option value="${k}">${TMF[d.getMonth()]} ${d.getFullYear()+543}${i===0?' (งวดนี้)':''}</option>`}
+ sel.innerHTML=opts}
+let seq=0;
+async function load(force){
+ const k=$('month').value,y=k.slice(0,4),my=++seq;setBanner('');$('headline').textContent='กำลังโหลดข้อมูล…';
+ if(force)Ycache={};
+ const [kr,yr]=await Promise.allSettled([getJSON('/api/exec/kpi?period=month&value='+k),Ycache[y]?Promise.resolve(Ycache[y]):getJSON('/api/exec/kpi-yearly?year='+y)]);
+ if(my!==seq)return;
+ if(kr.status==='rejected'){setBanner('โหลดตัวชี้วัดไม่สำเร็จ: '+kr.reason.message,true);$('headline').textContent='โหลดข้อมูลไม่สำเร็จ';return}
+ K=kr.value;Y=yr.status==='fulfilled'?yr.value:null;if(Y)Ycache[y]=Y;loadedAt=new Date();
+ if(!Y){setBanner('โหลดแนวโน้มรายปีไม่สำเร็จ: '+yr.reason.message);console.warn('kpi-yearly:',yr.reason.message)}
+ render()}
+
+/* ค่าของแต่ละตัวชี้วัด — ตรงกับ printMonthlyExecReport (ค่าที่บันทึกแทนมาก่อน) */
+function rowsOf(d){const ov=d.overrides||{};
+ const w=(key,pct,detail)=>ov[key]?{pct:ov[key].pct,detail:ov[key].detail||'ข้อมูลบันทึกด้วยตนเอง',manual:true}:{pct,detail,manual:false};
+ const tp=d.training_plan,tpPending=tp.total-tp.actual-tp.cancelled;
+ return {
+  turnover:w('turnover',d.turnover.pct,`ลาออก ${d.turnover.resigned} / พนักงาน ${d.turnover.headcount} คน`),
+  eval_coverage:w('eval_coverage',d.eval_on_time.pct,d.eval_on_time.due>0?`ตามกำหนด ${d.eval_on_time.onTime} / ครบกำหนด ${d.eval_on_time.due} รอบ`:'ยังไม่มีรอบประเมินที่ครบกำหนด'),
+  orientation:w('orientation',d.orientation.pct,d.orientation.total>0?`ผ่าน ${d.orientation.passed} / พนักงานใหม่ ${d.orientation.total} คน`:'ไม่มีพนักงานใหม่ในงวดนี้'),
+  satisfaction:w('satisfaction',d.satisfaction.pct,d.satisfaction.responses>0?`จาก ${d.satisfaction.responses} คำตอบ`:'ยังไม่มีการตอบแบบสอบถาม'),
+  probation_pass:w('probation_pass',d.probation_pass.pct,d.probation_pass.total>0?`ผ่าน ${d.probation_pass.passed} / ประเมินแล้ว ${d.probation_pass.total} คน`:'ยังไม่มีการประเมินครบกำหนด'),
+  training_plan:w('training_plan',tp.pct,tp.total>0?`จัดจริง ${tp.actual} / ยกเลิก ${tp.cancelled}${tpPending>0?` / รอจัด ${tpPending}`:''} / แผน ${tp.total} หลักสูตร`:'ยังไม่มีแผนอบรมในงวดนี้'),
+  license:w('license',d.license.pct,d.license.total>0?`ใบฯ ไม่หมดอายุ ${d.license.valid} / ต้องมีใบฯ ${d.license.total} คน`:'ไม่มีข้อมูลใบประกอบวิชาชีพ')}}
+const countBy=(arr,f)=>{const m=new Map();arr.forEach(x=>{const k=f(x)||'ไม่ระบุตำแหน่ง';m.set(k,(m.get(k)||0)+1)});return [...m.entries()].sort((a,b)=>b[1]-a[1])};
+function bars(list,cls,max){if(!list.length)return '<div class="empty">ไม่มี</div>';const mx=Math.max(1,...list.map(x=>x[1]));
+ const top=list.slice(0,max),rest=list.slice(max).reduce((s,x)=>s+x[1],0);
+ return top.map(([l,n])=>`<div class="barrow"><span title="${esc(l)}">${esc(l)}</span><div class="track"><div class="fill ${cls}" style="width:${n/mx*100}%"></div></div><b class="num">${n}</b></div>`).join('')+(rest?`<div class="empty">ตำแหน่งอื่น ${rest} คน</div>`:'')}
+
+function render(){
+ const k=$('month').value,mIdx=Number(k.slice(5,7)),R=rowsOf(K),label=K.period_label||k;
+ const res=DEFS.map(d=>({...d,...R[d.key],t:tone(R[d.key].pct,d)}));
+ const withData=res.filter(r=>r.pct!=null),pass=withData.filter(r=>r.t==='good'),off=withData.filter(r=>r.t!=='good');
+ const hires=K.new_hire_list||[],resigns=K.resign_list||[];
+
+ $('scope').textContent=`งวด ${label} (26 ${TM[(mIdx+10)%12]} – 25 ${TM[mIdx-1]}) · ตัวชี้วัดที่มีข้อมูล ${withData.length}/7 · ค่าที่ HR บันทึกแทน ${res.filter(r=>r.manual).length} ข้อ`;
+ $('headline').innerHTML=`งวด ${esc(label)}: ผ่านเป้า <b class="num">${pass.length}/${withData.length}</b> ตัวชี้วัด · ลาออก <b class="num">${pctTxt(R.turnover.pct)}</b> · เริ่มงานใหม่ <b class="num">${hires.length}</b> คน · ลาออก <b class="num">${resigns.length}</b> คน`+
+  (off.length?` · ต่ำกว่าเป้า: ${off.map(r=>esc(r.label.replace(/^ร้อยละ(ของ)?/,''))).join(', ')}`:' · ทุกตัวชี้วัดที่มีข้อมูลผ่านเป้า');
+
+ $('kpis').innerHTML=res.map(r=>`<div class="kpi ${r.t}"><div class="klabel">${r.label}</div><div class="kvalue num">${pctTxt(r.pct)}<small>เป้า ${r.low?'≤':'≥'} ${r.target}%</small></div>${r.pct!=null?`<div class="kbar"><i style="width:${Math.min(100,r.pct)}%"></i></div>`:''}<div class="kfoot">${esc(r.detail)}${r.manual?'<span class="badge">บันทึกเอง</span>':''}</div></div>`).join('');
+
+ /* 1. แนวโน้ม */
+ $('trendTag').textContent='ปี '+(Number(k.slice(0,4))+543);
+ $('minis').innerHTML=DEFS.map(d=>{const months=Y&&Y.kpis&&Y.kpis[d.key]||[];return `<div class="mini"><div class="t" title="${esc(d.label)}">${esc(d.label.replace(/^ร้อยละ(ของ)?/,''))}</div>${miniChart(months,d,mIdx)}</div>`}).join('')+
+  `<div class="mini" style="display:grid;place-items:center;text-align:center"><div class="t" style="white-space:normal">ผ่านเป้า</div><div class="num" style="font-size:24px;font-weight:700;color:${off.length?'#d97706':'#16a34a'}">${pass.length}/${withData.length}</div><div class="t">ตัวชี้วัด งวด ${esc(label)}</div></div>`;
+
+ /* 2. เข้า–ออก */
+ $('moveTag').textContent='งวด '+label;
+ const net=hires.length-resigns.length;
+ $('moveMetrics').innerHTML=[['พนักงาน (ฐานคำนวณ)',fmt(K.turnover.headcount),'คน'],['เริ่มงานใหม่',fmt(hires.length),'คน'],['ลาออก',fmt(resigns.length),'คน'],
+  ['สุทธิ',(net>0?'+':'')+net,'คน'],['อัตราลาออก',pctTxt(R.turnover.pct),'เป้า ≤ 5%'],['ใบประกอบวิชาชีพถูกต้อง',`${K.license.valid}/${K.license.total}`,'คน']]
+  .map(([l,v,s])=>`<div class="metric"><span>${l}</span><b class="num">${v}</b><small>${s}</small></div>`).join('');
+ $('hireBars').innerHTML=bars(countBy(hires,x=>x.position),'sky',4);
+ $('resignBars').innerHTML=bars(countBy(resigns,x=>x.position),'orange',4);
+
+ /* 3. ต้องติดตาม */
+ const acts=off.sort((a,b)=>(a.t==='bad'?0:1)-(b.t==='bad'?0:1)).map(r=>`<div class="find"><i></i><span><b>${esc(r.label.replace(/^ร้อยละ(ของ)?/,''))}</b> ${pctTxt(r.pct)} (เป้า ${r.low?'≤':'≥'} ${r.target}%) · ${esc(r.detail)}</span></div>`);
+ const noData=res.filter(r=>r.pct==null).map(r=>r.label.replace(/^ร้อยละ(ของ)?/,''));
+ $('actions').innerHTML=(acts.join('')||'<div class="find"><i class="ok"></i><span>ทุกตัวชี้วัดที่มีข้อมูลผ่านเป้าในงวดนี้</span></div>')+
+  (noData.length?`<div class="notes">ยังไม่มีข้อมูลในงวดนี้: ${esc(noData.join(', '))}</div>`:'');
+
+ /* 4. ประเมินผล · อบรม */
+ const rounds=(K.eval_on_time.rounds||[]).map(r=>[`ประเมินเดือนที่ ${r.month}`,r.due?`${r.onTime}/${r.due}`:'—','ตามกำหนด/ครบกำหนด']);
+ const tp=K.training_plan;
+ $('devMetrics').innerHTML=rounds.concat([['หลักสูตรจัดจริง',`${tp.actual}/${tp.total}`,'ตามแผน'],['ยกเลิก',fmt(tp.cancelled),'หลักสูตร'],['ผ่านทดลองงาน',`${K.probation_pass.passed}/${K.probation_pass.total}`,'คน']])
+  .slice(0,6).map(([l,v,s])=>`<div class="metric"><span>${l}</span><b class="num">${v}</b><small>${s}</small></div>`).join('');
+ const sat=(K.satisfaction_list||[]).slice().sort((a,b)=>a.avg_pct-b.avg_pct).slice(0,4);
+ $('satBars').innerHTML=sat.length?sat.map(c=>`<div class="barrow"><span title="${esc(c.course)}">${esc(c.course)}</span><div class="track"><div class="fill ${c.avg_pct>=90?'green':c.avg_pct>=75?'orange':'red'}" style="width:${Math.min(100,c.avg_pct)}%"></div></div><b class="num">${Math.round(c.avg_pct)}</b></div>`).join(''):'<div class="empty">ไม่มีแบบประเมินความพึงพอใจในงวดนี้</div>';
+
+ $('dataStamp').textContent='ข้อมูลสดจากระบบ HR · โหลดเมื่อ '+loadedAt.toLocaleString('th-TH',{dateStyle:'medium',timeStyle:'short'})}
+
+function miniChart(months,d,sel){
+ const W=200,H=70,pt=12,pb=11,n=12,bw=W/n,vals=months.map(m=>m.pct);
+ const max=Math.max(d.target,10,...vals.filter(v=>v!=null));const Y=v=>pt+(H-pt-pb)*(1-v/max);
+ let s=`<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><line x1="0" x2="${W}" y1="${Y(d.target)}" y2="${Y(d.target)}" stroke="#14213d" stroke-width="1" stroke-dasharray="3 2" opacity=".5" vector-effect="non-scaling-stroke"/>`;
+ for(let i=0;i<n;i++){const m=months.find(x=>x.month===i+1),v=m?m.pct:null,x=i*bw+bw*.18,w=bw*.64,cur=i+1===sel;
+  if(v!=null){const t=tone(v,d);s+=`<rect x="${x}" y="${Y(v)}" width="${w}" height="${Math.max(1,H-pb-Y(v))}" rx="1.5" fill="${TONE_HEX[t]}" opacity="${cur?1:.45}"><title>${TM[i]} ${fmt(v)}%${m.source==='manual'?' (บันทึกเอง)':''}</title></rect>`;
+   if(cur)s+=`<text x="${x+w/2}" y="${Y(v)-2}" text-anchor="middle" font-size="8" font-weight="700" fill="${TONE_HEX[t]}">${Math.round(v)}</text>`}
+  if(i%2===0||cur)s+=`<text x="${i*bw+bw/2}" y="${H-1}" text-anchor="middle" font-size="7" fill="${cur?'#14213d':'#8a96ab'}" font-weight="${cur?700:400}">${TM[i]}</text>`}
+ return s+'</svg>'}
+
+/* ---------- ฝังในแอป (iframe): ปรับความสูง iframe ตามเนื้อหา ---------- */
+function fitFrame(){let f;try{f=window.frameElement}catch(e){return}if(!f||document.fullscreenElement)return;
+ document.documentElement.style.overflowY='hidden';
+ f.style.height=Math.max(600,Math.ceil(document.body.getBoundingClientRect().height)+4)+'px'}
+let inFrame=false;try{inFrame=window.top!==window}catch(e){inFrame=true}
+if(inFrame){window.addEventListener('resize',fitFrame);if(window.ResizeObserver)new ResizeObserver(()=>requestAnimationFrame(fitFrame)).observe(document.body);
+ const fs=$('fullscreen');fs.hidden=false;
+ fs.addEventListener('click',()=>!document.fullscreenEnabled?window.open(location.pathname,'_blank'):document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>window.open(location.pathname,'_blank')));
+ document.addEventListener('fullscreenchange',()=>{fs.textContent=document.fullscreenElement?'ออกจากเต็มจอ':'เต็มจอ';document.documentElement.style.overflowY=document.fullscreenElement?'auto':'hidden';fitFrame()})}
+populateMonths();
+$('month').addEventListener('change',()=>load());$('reload').addEventListener('click',()=>load(true));$('print').addEventListener('click',()=>window.print());
+load().catch(e=>{setBanner('โหลดข้อมูลไม่สำเร็จ: '+e.message,true);console.warn(e)});
+</script></body></html>
