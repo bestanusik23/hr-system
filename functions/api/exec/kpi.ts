@@ -61,7 +61,18 @@ export const onRequestGet: PagesFunction<Env> = async (ctx) => {
 
   // 1) ร้อยละพนักงานลาออก — see hrKpiFormulas.ts.
   const turnoverResult = await computeTurnover(db, pStart, pEnd);
-  const turnoverPct = turnoverResult.pct;
+  // The ≤5% turnover target is a monthly one, so a year is shown as the monthly average:
+  // resigned in the year ÷ headcount ÷ months (12, or the months so far in the current year).
+  // The year's cumulative rate is still returned as annual_pct. (User decision, 2026-12-07.)
+  let turnoverMonths = 1;
+  if (period === "year") {
+    const now = new Date(), y = Number(value);
+    turnoverMonths = y < now.getFullYear() ? 12 : y === now.getFullYear() ? now.getMonth() + 1 : 0;
+  }
+  const turnoverPct = period === "year"
+    ? (turnoverMonths > 0 && turnoverResult.denominator > 0
+        ? round1(turnoverResult.numerator / turnoverResult.denominator * 100 / turnoverMonths) : 0)
+    : turnoverResult.pct;
 
   // 2) ร้อยละพนักงานใหม่ที่ได้รับการประเมิน — see hrKpiFormulas.ts.
   const evalCoverageResult = await computeEvalCoverage(db, pStart, pEnd);
@@ -193,7 +204,7 @@ export const onRequestGet: PagesFunction<Env> = async (ctx) => {
     period_type: period,
     period_value: value,
     overrides,
-    turnover:       { pct: turnoverPct, resigned: turnoverResult.numerator, headcount: turnoverResult.denominator },
+    turnover:       { pct: turnoverPct, resigned: turnoverResult.numerator, headcount: turnoverResult.denominator, months: turnoverMonths, annual_pct: turnoverResult.pct },
     eval_coverage:  { pct: evalCoveragePct, received: evalReceivedN, total: newHireN },
     eval_on_time:   { pct: evalOnTime.combined.pct, onTime: evalOnTime.combined.numerator, due: evalOnTime.combined.denominator, rounds: evalOnTime.rounds },
     eval_on_time_list: evalOnTimeList,

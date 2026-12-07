@@ -31,7 +31,7 @@ interface KpiSummary {
   period_type: "month" | "year";
   period_value: string;
   overrides: Partial<Record<KpiKey, { pct: number; detail: string; numerator?: number; denominator?: number }>>;
-  turnover:       { pct: number; resigned: number; headcount: number };
+  turnover:       { pct: number; resigned: number; headcount: number; months?: number; annual_pct?: number | null };
   eval_coverage:  { pct: number | null; received: number; total: number };
   eval_on_time:   { pct: number | null; onTime: number; due: number; rounds: { round: number; month: number; due: number; onTime: number; pct: number | null }[] };
   eval_on_time_list: { id: number; full_name: string; position: string | null; start_date: string;
@@ -283,6 +283,12 @@ function currentYM(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
 
+// Year view: turnover is the monthly average (the ≤5% target is per month); show the year's total too.
+function turnoverSub(t: KpiSummary["turnover"]): string {
+  const base = `ลาออก ${t.resigned} / พนักงาน ${t.headcount} คน`;
+  return t.months && t.months > 1 ? `${base} · เฉลี่ยต่อเดือน (${t.months} เดือน) · สะสม ${t.annual_pct ?? 0}%` : base;
+}
+
 export default function ExecPage() {
   const { user } = useAuth();
   const [data, setData]           = useState<Summary | null>(null);
@@ -429,7 +435,7 @@ export default function ExecPage() {
     };
     const kpiRows: { label: string; pct: number | null; detail: string }[] = [
       { label: "ร้อยละพนักงานลาออก",
-        ...withOverride("turnover", kpiData.turnover.pct, `ลาออก ${kpiData.turnover.resigned} / พนักงาน ${kpiData.turnover.headcount} คน`) },
+        ...withOverride("turnover", kpiData.turnover.pct, turnoverSub(kpiData.turnover)) },
       { label: "ร้อยละพนักงานใหม่ที่ได้รับการประเมินตามกำหนด",
         ...withOverride("eval_coverage", kpiData.eval_on_time.pct, kpiData.eval_on_time.due > 0 ? `เดือนที่ 1/2/3 ตามกำหนด ${kpiData.eval_on_time.rounds.map(r => `${r.onTime}/${r.due}`).join(" · ")}` : "ยังไม่มีรอบประเมินที่ครบกำหนดในช่วงนี้") },
       { label: "ร้อยละพนักงานใหม่ที่ผ่านการอบรมปฐมนิเทศ",
@@ -673,7 +679,7 @@ export default function ExecPage() {
           const ov = kpiData.overrides[key];
           return ov ? { pct: ov.pct, sub: ov.detail || "ข้อมูลบันทึกด้วยตนเอง", overridden: true } : { pct, sub, overridden: false };
         };
-        const turnoverD = disp("turnover", kpiData.turnover.pct, `ลาออก ${kpiData.turnover.resigned} / พนักงาน ${kpiData.turnover.headcount} คน`);
+        const turnoverD = disp("turnover", kpiData.turnover.pct, turnoverSub(kpiData.turnover));
         const evalCoverageD = disp("eval_coverage", kpiData.eval_on_time.pct, kpiData.eval_on_time.due > 0
           ? `ตามกำหนด ${kpiData.eval_on_time.onTime} / ครบกำหนด ${kpiData.eval_on_time.due} รอบ`
           : "ยังไม่มีรอบประเมินที่ครบกำหนดในช่วงนี้");

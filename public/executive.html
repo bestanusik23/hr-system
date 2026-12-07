@@ -122,7 +122,7 @@ html:fullscreen{overflow-y:auto!important;background:var(--bg)}
 <section class="grid3">
 <article class="panel"><h2><span><i class="n">3</i>ตัวชี้วัดที่ต้องติดตาม</span><span class="tag">เทียบเป้าหมาย</span></h2><div id="actions"></div></article>
 <article class="panel"><h2><span><i class="n">4</i>ประเมินผล · อบรม</span></h2><div class="metrics" id="devMetrics"></div><div class="section-label">ความพึงพอใจรายหลักสูตร (ต่ำสุดก่อน)</div><div class="barlist" id="satBars"></div></article>
-<article class="panel"><h2><span>หลักเกณฑ์ · ข้อมูล</span></h2><ul class="list"><li>ตัวเลขทุกข้อมาจากสูตรเดียวกับรายงาน "สรุปผลการทำงานประจำเดือน" (FM-HRD-02-08) ในหน้า Executive Dashboard รวมค่าที่ HR บันทึกแทน (มีป้าย "บันทึกเอง")</li><li>งวดเดือน = วันที่ 26 ของเดือนก่อน ถึง 25 ของเดือนนั้น · รายปี = 1 ม.ค. – 31 ธ.ค. (สูตรเดียวกับแท็บ "รายปี" ไม่มีค่าบันทึกแทน)</li><li>เป้าหมาย: ลาออก ≤ 5% · ความพึงพอใจ ≥ 90% · อบรมตามแผน ≥ 90% · ข้ออื่น 100%</li><li>กราฟแนวโน้มใช้ข้อมูลชุดเดียวกับ "ภาพรวมรายปี" (ข้อประเมินตามกำหนดในกราฟนับความครอบคลุมการประเมิน)</li></ul><div class="privacy">แสดงเฉพาะจำนวนและตำแหน่งงาน · ไม่แสดงชื่อ เลขบัตร หรือเลขใบประกอบวิชาชีพ · ประมวลผลในเบราว์เซอร์ ไม่ส่งข้อมูลออกภายนอก</div><div class="foot" id="dataStamp"></div></article>
+<article class="panel"><h2><span>หลักเกณฑ์ · ข้อมูล</span></h2><ul class="list"><li>ตัวเลขทุกข้อมาจากสูตรเดียวกับรายงาน "สรุปผลการทำงานประจำเดือน" (FM-HRD-02-08) ในหน้า Executive Dashboard รวมค่าที่ HR บันทึกแทน (มีป้าย "บันทึกเอง")</li><li>งวดเดือน = วันที่ 26 ของเดือนก่อน ถึง 25 ของเดือนนั้น · รายปี = 1 ม.ค. – 31 ธ.ค. (สูตรเดียวกับแท็บ "รายปี" ไม่มีค่าบันทึกแทน)</li><li>เป้าหมาย: ลาออก ≤ 5% ต่อเดือน (รายปีแสดงค่าเฉลี่ยต่อเดือน) · ความพึงพอใจ ≥ 90% · อบรมตามแผน ≥ 90% · ข้ออื่น 100%</li><li>กราฟแนวโน้มใช้ข้อมูลชุดเดียวกับ "ภาพรวมรายปี" (ข้อประเมินตามกำหนดในกราฟนับความครอบคลุมการประเมิน)</li></ul><div class="privacy">แสดงเฉพาะจำนวนและตำแหน่งงาน · ไม่แสดงชื่อ เลขบัตร หรือเลขใบประกอบวิชาชีพ · ประมวลผลในเบราว์เซอร์ ไม่ส่งข้อมูลออกภายนอก</div><div class="foot" id="dataStamp"></div></article>
 </section>
 </main>
 <script>
@@ -174,7 +174,7 @@ function rowsOf(d){const ov=d.overrides||{};
  const w=(key,pct,detail)=>ov[key]?{pct:ov[key].pct,detail:ov[key].detail||'ข้อมูลบันทึกด้วยตนเอง',manual:true}:{pct,detail,manual:false};
  const tp=d.training_plan,tpPending=tp.total-tp.actual-tp.cancelled;
  return {
-  turnover:w('turnover',d.turnover.pct,`ลาออก ${d.turnover.resigned} / พนักงาน ${d.turnover.headcount} คน`),
+  turnover:w('turnover',d.turnover.pct,`ลาออก ${d.turnover.resigned} / พนักงาน ${d.turnover.headcount} คน`+(d.turnover.months>1?` · เฉลี่ยต่อเดือน (${d.turnover.months} เดือน) · สะสม ${d.turnover.annual_pct??0}%`:'')),
   eval_coverage:w('eval_coverage',d.eval_on_time.pct,d.eval_on_time.due>0?`ตามกำหนด ${d.eval_on_time.onTime} / ครบกำหนด ${d.eval_on_time.due} รอบ`:'ยังไม่มีรอบประเมินที่ครบกำหนด'),
   orientation:w('orientation',d.orientation.pct,d.orientation.total>0?`ผ่าน ${d.orientation.passed} / พนักงานใหม่ ${d.orientation.total} คน`:'ไม่มีพนักงานใหม่ในงวดนี้'),
   satisfaction:w('satisfaction',d.satisfaction.pct,d.satisfaction.responses>0?`จาก ${d.satisfaction.responses} คำตอบ`:'ยังไม่มีการตอบแบบสอบถาม'),
@@ -207,7 +207,7 @@ function render(){
  $('moveTag').textContent=pl;
  const net=hires.length-resigns.length;
  $('moveMetrics').innerHTML=[['พนักงาน (ฐานคำนวณ)',fmt(K.turnover.headcount),'คน'],['เริ่มงานใหม่',fmt(hires.length),'คน'],['ลาออก',fmt(resigns.length),'คน'],
-  ['สุทธิ',(net>0?'+':'')+net,'คน'],['อัตราลาออก',pctTxt(R.turnover.pct),'เป้า ≤ 5%'],['ใบประกอบวิชาชีพถูกต้อง',`${K.license.valid}/${K.license.total}`,'คน']]
+  ['สุทธิ',(net>0?'+':'')+net,'คน'],[isYear?'อัตราลาออกเฉลี่ย/เดือน':'อัตราลาออก',pctTxt(R.turnover.pct),'เป้า ≤ 5%'],['ใบประกอบวิชาชีพถูกต้อง',`${K.license.valid}/${K.license.total}`,'คน']]
   .map(([l,v,s])=>`<div class="metric"><span>${l}</span><b class="num">${v}</b><small>${s}</small></div>`).join('');
  $('hireBars').innerHTML=bars(countBy(hires,x=>x.position),'sky',4);
  $('resignBars').innerHTML=bars(countBy(resigns,x=>x.position),'orange',4);
