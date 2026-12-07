@@ -103,7 +103,7 @@ html:fullscreen{overflow-y:auto!important;background:var(--bg)}
 <div class="hero">
  <header class="header">
   <div class="brand"><div class="mark">HR</div><div><h1>HR Executive Dashboard</h1><div class="sub">ทรัพยากรบุคคล · โรงพยาบาลเชียงรายราม · 7 ตัวชี้วัดตามรายงานประจำเดือน (FM-HRD-02-08)</div></div></div>
-  <div class="tools"><label for="month">งวด</label><select id="month"></select><button class="primary" id="print">พิมพ์ A4</button><button id="reload">โหลดข้อมูลใหม่</button><button id="fullscreen" hidden>เต็มจอ</button></div>
+  <div class="tools"><label for="ptype">งวด</label><select id="ptype" aria-label="ประเภทงวด"><option value="month">รายเดือน</option><option value="year">รายปี</option></select><select id="month" aria-label="งวด"></select><button class="primary" id="print">พิมพ์ A4</button><button id="reload">โหลดข้อมูลใหม่</button><button id="fullscreen" hidden>เต็มจอ</button></div>
  </header>
  <div class="headline" id="headline">กำลังโหลดข้อมูล…</div>
  <div class="scope" id="scope"></div>
@@ -122,7 +122,7 @@ html:fullscreen{overflow-y:auto!important;background:var(--bg)}
 <section class="grid3">
 <article class="panel"><h2><span><i class="n">3</i>ตัวชี้วัดที่ต้องติดตาม</span><span class="tag">เทียบเป้าหมาย</span></h2><div id="actions"></div></article>
 <article class="panel"><h2><span><i class="n">4</i>ประเมินผล · อบรม</span></h2><div class="metrics" id="devMetrics"></div><div class="section-label">ความพึงพอใจรายหลักสูตร (ต่ำสุดก่อน)</div><div class="barlist" id="satBars"></div></article>
-<article class="panel"><h2><span>หลักเกณฑ์ · ข้อมูล</span></h2><ul class="list"><li>ตัวเลขทุกข้อมาจากสูตรเดียวกับรายงาน "สรุปผลการทำงานประจำเดือน" (FM-HRD-02-08) ในหน้า Executive Dashboard รวมค่าที่ HR บันทึกแทน (มีป้าย "บันทึกเอง")</li><li>งวดเดือน = วันที่ 26 ของเดือนก่อน ถึง 25 ของเดือนนั้น</li><li>เป้าหมาย: ลาออก ≤ 5% · ความพึงพอใจ ≥ 90% · อบรมตามแผน ≥ 90% · ข้ออื่น 100%</li><li>กราฟแนวโน้มใช้ข้อมูลชุดเดียวกับ "ภาพรวมรายปี" (ข้อประเมินตามกำหนดในกราฟนับความครอบคลุมการประเมิน)</li></ul><div class="privacy">แสดงเฉพาะจำนวนและตำแหน่งงาน · ไม่แสดงชื่อ เลขบัตร หรือเลขใบประกอบวิชาชีพ · ประมวลผลในเบราว์เซอร์ ไม่ส่งข้อมูลออกภายนอก</div><div class="foot" id="dataStamp"></div></article>
+<article class="panel"><h2><span>หลักเกณฑ์ · ข้อมูล</span></h2><ul class="list"><li>ตัวเลขทุกข้อมาจากสูตรเดียวกับรายงาน "สรุปผลการทำงานประจำเดือน" (FM-HRD-02-08) ในหน้า Executive Dashboard รวมค่าที่ HR บันทึกแทน (มีป้าย "บันทึกเอง")</li><li>งวดเดือน = วันที่ 26 ของเดือนก่อน ถึง 25 ของเดือนนั้น · รายปี = 1 ม.ค. – 31 ธ.ค. (สูตรเดียวกับแท็บ "รายปี" ไม่มีค่าบันทึกแทน)</li><li>เป้าหมาย: ลาออก ≤ 5% · ความพึงพอใจ ≥ 90% · อบรมตามแผน ≥ 90% · ข้ออื่น 100%</li><li>กราฟแนวโน้มใช้ข้อมูลชุดเดียวกับ "ภาพรวมรายปี" (ข้อประเมินตามกำหนดในกราฟนับความครอบคลุมการประเมิน)</li></ul><div class="privacy">แสดงเฉพาะจำนวนและตำแหน่งงาน · ไม่แสดงชื่อ เลขบัตร หรือเลขใบประกอบวิชาชีพ · ประมวลผลในเบราว์เซอร์ ไม่ส่งข้อมูลออกภายนอก</div><div class="foot" id="dataStamp"></div></article>
 </section>
 </main>
 <script>
@@ -154,6 +154,7 @@ async function getJSON(url){let res;try{res=await fetch(url,{credentials:'same-o
  const d=await res.json().catch(()=>null);if(!res.ok||!d||!d.ok)throw new Error((d&&d.error)||('HTTP '+res.status));return d}
 function setBanner(t,err){const b=$('banner');b.textContent=t;b.className='banner'+(t?' show':'')+(err?' err':'')}
 function populateMonths(){const sel=$('month'),now=new Date();let opts='';
+ if($('ptype').value==='year'){for(let i=0;i<6;i++){const y=now.getFullYear()-i;opts+=`<option value="${y}">ปี ${y+543}${i===0?' (ปีนี้)':''}</option>`}sel.innerHTML=opts;return}
  for(let i=0;i<24;i++){const d=new Date(now.getFullYear(),now.getMonth()-i,1),k=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
   opts+=`<option value="${k}">${TMF[d.getMonth()]} ${d.getFullYear()+543}${i===0?' (งวดนี้)':''}</option>`}
  sel.innerHTML=opts}
@@ -161,7 +162,7 @@ let seq=0;
 async function load(force){
  const k=$('month').value,y=k.slice(0,4),my=++seq;setBanner('');$('headline').textContent='กำลังโหลดข้อมูล…';
  if(force)Ycache={};
- const [kr,yr]=await Promise.allSettled([getJSON('/api/exec/kpi?period=month&value='+k),Ycache[y]?Promise.resolve(Ycache[y]):getJSON('/api/exec/kpi-yearly?year='+y)]);
+ const [kr,yr]=await Promise.allSettled([getJSON('/api/exec/kpi?period='+$('ptype').value+'&value='+k),Ycache[y]?Promise.resolve(Ycache[y]):getJSON('/api/exec/kpi-yearly?year='+y)]);
  if(my!==seq)return;
  if(kr.status==='rejected'){setBanner('โหลดตัวชี้วัดไม่สำเร็จ: '+kr.reason.message,true);$('headline').textContent='โหลดข้อมูลไม่สำเร็จ';return}
  K=kr.value;Y=yr.status==='fulfilled'?yr.value:null;if(Y)Ycache[y]=Y;loadedAt=new Date();
@@ -186,13 +187,13 @@ function bars(list,cls,max){if(!list.length)return '<div class="empty">ไม่
  return top.map(([l,n])=>`<div class="barrow"><span title="${esc(l)}">${esc(l)}</span><div class="track"><div class="fill ${cls}" style="width:${n/mx*100}%"></div></div><b class="num">${n}</b></div>`).join('')+(rest?`<div class="empty">ตำแหน่งอื่น ${rest} คน</div>`:'')}
 
 function render(){
- const k=$('month').value,mIdx=Number(k.slice(5,7)),R=rowsOf(K),label=K.period_label||k;
+ const k=$('month').value,isYear=$('ptype').value==='year',mIdx=isYear?0:Number(k.slice(5,7)),R=rowsOf(K),label=K.period_label||k,pl=isYear?label:'งวด '+label;
  const res=DEFS.map(d=>({...d,...R[d.key],t:tone(R[d.key].pct,d)}));
  const withData=res.filter(r=>r.pct!=null),pass=withData.filter(r=>r.t==='good'),off=withData.filter(r=>r.t!=='good');
  const hires=K.new_hire_list||[],resigns=K.resign_list||[];
 
- $('scope').textContent=`งวด ${label} (26 ${TM[(mIdx+10)%12]} – 25 ${TM[mIdx-1]}) · ตัวชี้วัดที่มีข้อมูล ${withData.length}/7 · ค่าที่ HR บันทึกแทน ${res.filter(r=>r.manual).length} ข้อ`;
- $('headline').innerHTML=`งวด ${esc(label)}: ผ่านเป้า <b class="num">${pass.length}/${withData.length}</b> ตัวชี้วัด · ลาออก <b class="num">${pctTxt(R.turnover.pct)}</b> · เริ่มงานใหม่ <b class="num">${hires.length}</b> คน · ลาออก <b class="num">${resigns.length}</b> คน`+
+ $('scope').textContent=(isYear?`${label} (1 ม.ค. – 31 ธ.ค.)`:`งวด ${label} (26 ${TM[(mIdx+10)%12]} – 25 ${TM[mIdx-1]})`)+` · ตัวชี้วัดที่มีข้อมูล ${withData.length}/7 · ค่าที่ HR บันทึกแทน ${res.filter(r=>r.manual).length} ข้อ`;
+ $('headline').innerHTML=`${esc(pl)}: ผ่านเป้า <b class="num">${pass.length}/${withData.length}</b> ตัวชี้วัด · ลาออก <b class="num">${pctTxt(R.turnover.pct)}</b> · เริ่มงานใหม่ <b class="num">${hires.length}</b> คน · ลาออก <b class="num">${resigns.length}</b> คน`+
   (off.length?` · ต่ำกว่าเป้า: ${off.map(r=>esc(r.label.replace(/^ร้อยละ(ของ)?/,''))).join(', ')}`:' · ทุกตัวชี้วัดที่มีข้อมูลผ่านเป้า');
 
  $('kpis').innerHTML=res.map(r=>`<div class="kpi ${r.t}"><div class="klabel">${r.label}</div><div class="kvalue num">${pctTxt(r.pct)}<small>เป้า ${r.low?'≤':'≥'} ${r.target}%</small></div>${r.pct!=null?`<div class="kbar"><i style="width:${Math.min(100,r.pct)}%"></i></div>`:''}<div class="kfoot">${esc(r.detail)}${r.manual?'<span class="badge">บันทึกเอง</span>':''}</div></div>`).join('');
@@ -200,10 +201,10 @@ function render(){
  /* 1. แนวโน้ม */
  $('trendTag').textContent='ปี '+(Number(k.slice(0,4))+543);
  $('minis').innerHTML=DEFS.map(d=>{const months=Y&&Y.kpis&&Y.kpis[d.key]||[];return `<div class="mini"><div class="t" title="${esc(d.label)}">${esc(d.label.replace(/^ร้อยละ(ของ)?/,''))}</div>${miniChart(months,d,mIdx)}</div>`}).join('')+
-  `<div class="mini" style="display:grid;place-items:center;text-align:center"><div class="t" style="white-space:normal">ผ่านเป้า</div><div class="num" style="font-size:24px;font-weight:700;color:${off.length?'#d97706':'#16a34a'}">${pass.length}/${withData.length}</div><div class="t">ตัวชี้วัด งวด ${esc(label)}</div></div>`;
+  `<div class="mini" style="display:grid;place-items:center;text-align:center"><div class="t" style="white-space:normal">ผ่านเป้า</div><div class="num" style="font-size:24px;font-weight:700;color:${off.length?'#d97706':'#16a34a'}">${pass.length}/${withData.length}</div><div class="t">ตัวชี้วัด ${esc(pl)}</div></div>`;
 
  /* 2. เข้า–ออก */
- $('moveTag').textContent='งวด '+label;
+ $('moveTag').textContent=pl;
  const net=hires.length-resigns.length;
  $('moveMetrics').innerHTML=[['พนักงาน (ฐานคำนวณ)',fmt(K.turnover.headcount),'คน'],['เริ่มงานใหม่',fmt(hires.length),'คน'],['ลาออก',fmt(resigns.length),'คน'],
   ['สุทธิ',(net>0?'+':'')+net,'คน'],['อัตราลาออก',pctTxt(R.turnover.pct),'เป้า ≤ 5%'],['ใบประกอบวิชาชีพถูกต้อง',`${K.license.valid}/${K.license.total}`,'คน']]
@@ -232,7 +233,7 @@ function miniChart(months,d,sel){
  const max=Math.max(d.target,10,...vals.filter(v=>v!=null));const Y=v=>pt+(H-pt-pb)*(1-v/max);
  let s=`<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><line x1="0" x2="${W}" y1="${Y(d.target)}" y2="${Y(d.target)}" stroke="#14213d" stroke-width="1" stroke-dasharray="3 2" opacity=".5" vector-effect="non-scaling-stroke"/>`;
  for(let i=0;i<n;i++){const m=months.find(x=>x.month===i+1),v=m?m.pct:null,x=i*bw+bw*.18,w=bw*.64,cur=i+1===sel;
-  if(v!=null){const t=tone(v,d);s+=`<rect x="${x}" y="${Y(v)}" width="${w}" height="${Math.max(1,H-pb-Y(v))}" rx="1.5" fill="${TONE_HEX[t]}" opacity="${cur?1:.45}"><title>${TM[i]} ${fmt(v)}%${m.source==='manual'?' (บันทึกเอง)':''}</title></rect>`;
+  if(v!=null){const t=tone(v,d);s+=`<rect x="${x}" y="${Y(v)}" width="${w}" height="${Math.max(1,H-pb-Y(v))}" rx="1.5" fill="${TONE_HEX[t]}" opacity="${cur||!sel?1:.45}"><title>${TM[i]} ${fmt(v)}%${m.source==='manual'?' (บันทึกเอง)':''}</title></rect>`;
    if(cur)s+=`<text x="${x+w/2}" y="${Y(v)-2}" text-anchor="middle" font-size="8" font-weight="700" fill="${TONE_HEX[t]}">${Math.round(v)}</text>`}
   if(i%2===0||cur)s+=`<text x="${i*bw+bw/2}" y="${H-1}" text-anchor="middle" font-size="7" fill="${cur?'#14213d':'#8a96ab'}" font-weight="${cur?700:400}">${TM[i]}</text>`}
  return s+'</svg>'}
@@ -246,7 +247,9 @@ if(inFrame){window.addEventListener('resize',fitFrame);if(window.ResizeObserver)
  const fs=$('fullscreen');fs.hidden=false;
  fs.addEventListener('click',()=>!document.fullscreenEnabled?window.open(location.pathname,'_blank'):document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>window.open(location.pathname,'_blank')));
  document.addEventListener('fullscreenchange',()=>{fs.textContent=document.fullscreenElement?'ออกจากเต็มจอ':'เต็มจอ';document.documentElement.style.overflowY=document.fullscreenElement?'auto':'hidden';fitFrame()})}
-populateMonths();
-$('month').addEventListener('change',()=>load());$('reload').addEventListener('click',()=>load(true));$('print').addEventListener('click',()=>window.print());
+/* ?period=year&value=2026 หรือ ?period=month&value=2026-11 เปิดงวดนั้นทันที */
+const QS=new URLSearchParams(location.search);if(QS.get('period')==='year')$('ptype').value='year';
+populateMonths();if(QS.get('value')&&[...$('month').options].some(o=>o.value===QS.get('value')))$('month').value=QS.get('value');
+$('ptype').addEventListener('change',()=>{populateMonths();load()});$('month').addEventListener('change',()=>load());$('reload').addEventListener('click',()=>load(true));$('print').addEventListener('click',()=>window.print());
 load().catch(e=>{setBanner('โหลดข้อมูลไม่สำเร็จ: '+e.message,true);console.warn(e)});
 </script></body></html>
