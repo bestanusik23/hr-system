@@ -6,7 +6,7 @@ import { monthBounds } from "../../lib/periodBounds";
 import {
   computeOrientation, computeProbationPass, computeLicense, computeTrainingPlan,
   computeTurnover, computeEvalCoverage, computeEvalOnTime, listEvalOnTime, computeSatisfaction, ISO_TO_EXEC_KPI_KEY,
-  ORIENTATION_KPI_DATE, TRAINING_PLAN_DEDUP,
+  ORIENTATION_KPI_DATE, TRAINING_PLAN_DEDUP, EMPLOYED_AT_DATE_FILTER,
 } from "../../lib/hrKpiFormulas";
 
 // GET /api/exec/kpi?period=month&value=2026-07   (or period=year&value=2026)
@@ -181,9 +181,9 @@ export const onRequestGet: PagesFunction<Env> = async (ctx) => {
   // dropped) so HR can review and toggle them back in from this same list.
   const licenseList = await db.prepare(`
     SELECT id, full_name, position, license_number, license_expiry,
-      (license_expiry IS NOT NULL AND license_expiry >= ?) AS valid,
+      (license_expiry IS NOT NULL AND license_expiry >= ?1) AS valid,
       (id IN (SELECT employee_id FROM iso_kpi_license_exclusions)) AS excluded
-    FROM employees WHERE emp_status != 'resigned' AND ${LICENSED_POSITION_FILTER}
+    FROM employees WHERE ${EMPLOYED_AT_DATE_FILTER} AND ${LICENSED_POSITION_FILTER}
     ORDER BY excluded ASC, valid ASC, license_expiry ASC
   `).bind(pEnd).all<{ id: number; full_name: string; position: string | null; license_number: string | null; license_expiry: string | null; valid: number; excluded: number }>();
 

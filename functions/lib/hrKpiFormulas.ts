@@ -113,15 +113,25 @@ export async function computeProbationPass(db: D1Database, pStart: string, pEnd:
 // started yet (pStart is still in the future), report "not yet available" instead of a
 // premature forward-looking number. Employees HR has explicitly excluded
 // (iso_kpi_license_exclusions) are dropped from both sides.
+//
+// Headcount is who was actually employed on pEnd (ใช้ข้อมูลจริงของแต่ละเดือน): started
+// on/before pEnd, and either still employed or resigned after pEnd. A resigned row with
+// no resign_date can't be placed in time, so it's left out. Takes one bind: pEnd.
+export const EMPLOYED_AT_DATE_FILTER = `(
+  (start_date IS NULL OR start_date = '' OR start_date <= ?1)
+  AND (emp_status != 'resigned' OR resign_date > ?1)
+)`;
+
 export async function computeLicense(db: D1Database, pStart: string, pEnd: string): Promise<KpiResult> {
   const today = new Date().toISOString().slice(0, 10);
   if (pStart > today) return { numerator: 0, denominator: 0, pct: null };
   const notExcluded = "id NOT IN (SELECT employee_id FROM iso_kpi_license_exclusions)";
+  const scope = `${EMPLOYED_AT_DATE_FILTER} AND ${LICENSED_POSITION_FILTER} AND ${notExcluded}`;
   const denom = await db.prepare(
-    `SELECT COUNT(*) AS n FROM employees WHERE emp_status != 'resigned' AND ${LICENSED_POSITION_FILTER} AND ${notExcluded}`
-  ).first<{ n: number }>();
+    `SELECT COUNT(*) AS n FROM employees WHERE ${scope}`
+  ).bind(pEnd).first<{ n: number }>();
   const num = await db.prepare(
-    `SELECT COUNT(*) AS n FROM employees WHERE emp_status != 'resigned' AND ${LICENSED_POSITION_FILTER} AND ${notExcluded} AND license_expiry IS NOT NULL AND license_expiry >= ?`
+    `SELECT COUNT(*) AS n FROM employees WHERE ${scope} AND license_expiry IS NOT NULL AND license_expiry >= ?1`
   ).bind(pEnd).first<{ n: number }>();
   return toPct(num?.n ?? 0, denom?.n ?? 0);
 }
