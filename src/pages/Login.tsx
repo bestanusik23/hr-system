@@ -276,6 +276,12 @@ export default function Login() {
                   <div style={{ fontSize:11, color:"#8A95A6", marginTop:1 }}>ระบบของเราปลอดภัยด้วยการเข้ารหัสมาตรฐานระดับสากล</div>
                 </div>
               </div>
+
+              {/* ผู้พัฒนา */}
+              <div style={{ marginTop:22, textAlign:"center", fontSize:12, color:"#8A95A6", lineHeight:1.7 }}>
+                <div style={{ color:"#52607A" }}>พัฒนาโดย <b style={{ fontWeight:600, color:"#0038C6" }}>นายอนุสิกข์ ทองแผ่น</b></div>
+                <div>รองผู้อำนวยการฝ่ายบริหารค่าตอบแทนและพัฒนาคุณภาพ · โรงพยาบาลเชียงราย ราม</div>
+              </div>
             </div>
           </div>
         </div>
