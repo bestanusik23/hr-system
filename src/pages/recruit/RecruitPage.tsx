@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import PageLayout from "../../components/PageLayout";
 import { useAuth } from "../../context/AuthContext";
+import { openApplicantPrint } from "./recruitPrint";
 
 interface Application { _row: string; [key: string]: string; }
 type InterviewResult = "" | "pass" | "fail";
@@ -402,6 +403,37 @@ export default function RecruitPage() {
   // Normalize: empty / legacy status → one of the 3 statuses
   function getAppStatus(app: Application): string {
     return normalizeStatus(statusKey ? app[statusKey] : "");
+  }
+
+  // พิมพ์ / บันทึก PDF — ใช้ฟิลด์ชุดเดียวกับหน้าดูข้อมูล (ผู้ที่ไม่ใช่ HR ไม่เห็นเงินเดือน)
+  function printApplicant(app: Application) {
+    const appt = appointments[app._row];
+    const age = birthKey ? calcAge(app[birthKey] ?? "") : null;
+    const deptKey = resolvedTableCols[1].key, dateKey = resolvedTableCols[0].key;
+    const summary: [string, string][] = [];
+    if (deptKey) summary.push(["แผนก", app[deptKey] || "—"]);
+    if (dateKey) summary.push(["วันที่สมัคร", app[dateKey] || "—"]);
+    if (age !== null) summary.push(["อายุ", `${age} ปี`]);
+
+    const status: [string, string][] = [];
+    if (statusKey) status.push(["สถานะ", getAppStatus(app)]);
+    if (appt?.appointment_date) status.push(["วันที่จะเข้ามา", formatApptDate(appt.appointment_date)]);
+    const r = getResult(app);
+    if (getAppStatus(app) === S_DONE && r.result) {
+      status.push(["ผลสัมภาษณ์", r.result === "pass" ? "ผ่าน" : "ไม่ผ่าน"]);
+      if (r.reason || r.note) status.push(["เหตุผล", [r.reason, r.note].filter(Boolean).join(" — ")]);
+    }
+    const c = getCancelReason(app);
+    if (c.reason || c.note) status.push(["สาเหตุที่ยกเลิก", [c.reason, c.note].filter(Boolean).join(" — ")]);
+    if (canUpdate && appt?.note) status.push(["หมายเหตุ HR", appt.note]);
+
+    const ok = openApplicantPrint({
+      name: nameCol?.key ? app[nameCol.key] || "—" : "—",
+      summary, status,
+      fields: allDataCols.map(h => [h, app[h] ?? ""]),
+      printedBy: user?.full_name ?? "",
+    });
+    if (!ok) alert("ไม่สามารถเปิดหน้าต่างพิมพ์ได้ กรุณาอนุญาต popup");
   }
 
   const interviewQueue = applications.filter(a => getAppStatus(a) === S_CONTACTED);
@@ -807,10 +839,16 @@ export default function RecruitPage() {
                   )}
                 </div>
               </div>
-              <button onClick={() => setDetail(null)}
-                style={{ border: "none", background: "#f1f5f9", borderRadius: 10, width: 36, height: 36,
-                  cursor: "pointer", fontSize: 20, display: "flex", alignItems: "center", justifyContent: "center",
-                  flexShrink: 0, color: "#64748b" }}>×</button>
+              <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
+                <button onClick={() => printApplicant(detail)}
+                  style={{ border: "none", background: "#0038C6", color: "#fff", borderRadius: 10, height: 36,
+                    padding: "0 14px", cursor: "pointer", fontFamily: "inherit", fontSize: 13, fontWeight: 700,
+                    whiteSpace: "nowrap" }}>🖨️ พิมพ์ / PDF</button>
+                <button onClick={() => setDetail(null)}
+                  style={{ border: "none", background: "#f1f5f9", borderRadius: 10, width: 36, height: 36,
+                    cursor: "pointer", fontSize: 20, display: "flex", alignItems: "center", justifyContent: "center",
+                    color: "#64748b" }}>×</button>
+              </div>
             </div>
 
             {/* All Fields */}
