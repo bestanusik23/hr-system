@@ -73,7 +73,6 @@ export default function HistorySheet({ data, year, radar, previous, printedBy }:
   const e = data.employee;
   const training = data.training.filter(t => yearBE(t.course_date) === year);
   const attended = training.filter(t => !t.is_trainer);
-  const hours = attended.reduce((s, t) => s + (t.hours ?? 0), 0);
   const taught = training.length - attended.length;
   // จำนวนหลักสูตรที่เข้าอบรมรายเดือน (ไม่นับที่เป็นวิทยากร) เฉพาะเดือนที่มีการอบรม
   const byMonth = MONTHS.map((m, i) => ({ m, n: attended.filter(t => Number(t.course_date?.slice(5, 7)) === i + 1).length })).filter(x => x.n > 0);
@@ -115,7 +114,7 @@ export default function HistorySheet({ data, year, radar, previous, printedBy }:
       </div>
 
       <div className="eh-tiles">
-        <Tile label={`ชั่วโมงอบรม ปี ${year}`} value={fmtNum(hours)} unit="ชม." note={`${attended.length} หลักสูตร${taught ? ` · วิทยากร ${taught}` : ""}`} />
+        <Tile label={`อบรม ปี ${year}`} value={String(attended.length)} unit="หลักสูตร" note={`${byMonth.length} เดือนที่มีการอบรม${taught ? ` · วิทยากร ${taught}` : ""}`} />
         <Tile label={`มาสายรวม ปี ${year}`} value={lateKnown.length ? fmtNum(lateSum) : "—"} unit={lateKnown.length ? "นาที" : undefined}
           note={lateKnown.length ? `บันทึกแล้ว ${lateKnown.length} เดือน` : "ยังไม่บันทึก"} />
         <Tile label={`คณะกรรมการ ปี ${year}`} value={String(comYear)} unit="ชุด" note={`ทุกปีรวม ${data.committees.length} ชุด`} />
