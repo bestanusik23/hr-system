@@ -22,9 +22,10 @@ function previousOf(radar: RadarSource[], cur: RadarSource | null): RadarSource 
 
 type Tab = "sheet" | "eval" | "late" | ManageSection;
 // แท็บแรกรวบรวมข้อมูลอย่างเดียว การกรอกทั้งหมดอยู่ในแท็บถัดไป
+// แผนภูมิเรดาร์ใช้คะแนนรายด้านจากแท็บคะแนนประเมินประจำปี (ไม่มีการกรอกคะแนนทักษะแยก)
 const TABS: [Tab, string][] = [
   ["sheet", "ประวัติรายบุคคล"], ["eval", "คะแนนประเมินประจำปี"], ["late", "นาทีมาสาย"],
-  ["committee", "คณะกรรมการ"], ["warning", "การตักเตือน"], ["skill", "คะแนนทักษะ"],
+  ["committee", "คณะกรรมการ"], ["warning", "การตักเตือน"]
 ];
 
 function EmployeePicker({ employees, value, onPick }: { employees: EmployeeOption[]; value: number | null; onPick: (id: number) => void }) {

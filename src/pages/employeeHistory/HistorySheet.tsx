@@ -132,7 +132,7 @@ export default function HistorySheet({ data, year, radar, previous, printedBy }:
               <span><span style={{ color: "#0038C6", fontWeight: 700 }}>━</span> {radar.label}</span>
               {previous && <span><span style={{ color: "#8a94a8", fontWeight: 700 }}>╌</span> {previous.label}</span>}
             </div>
-          </> : <Empty>ยังไม่มีคะแนนทักษะ</Empty>}
+          </> : <Empty>ยังไม่มีคะแนนประเมินประจำปี</Empty>}
         </div>
         <div>
           <h3>คะแนนรายทักษะ{previous && <span>ล่าสุด / ครั้งก่อน</span>}</h3>
