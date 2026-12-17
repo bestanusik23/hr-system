@@ -79,10 +79,10 @@ export default function HistorySheet({ data, year, radar, previous, printedBy }:
 }) {
   const e = data.employee;
   const training = data.training.filter(t => yearBE(t.course_date) === year);
-  const attended = training.filter(t => !t.is_trainer);
-  const taught = training.length - attended.length;
-  // จำนวนหลักสูตรที่เข้าอบรมรายเดือน (ไม่นับที่เป็นวิทยากร) เฉพาะเดือนที่มีการอบรม
-  const byMonth = MONTHS.map((m, i) => ({ m, n: attended.filter(t => Number(t.course_date?.slice(5, 7)) === i + 1).length })).filter(x => x.n > 0);
+  // หลักสูตรที่เป็นวิทยากรนับรวมเป็นการอบรมด้วย (1 หลักสูตร)
+  const taught = training.filter(t => t.is_trainer).length;
+  // จำนวนหลักสูตรที่เข้าอบรมรายเดือน (รวมที่เป็นวิทยากร) เฉพาะเดือนที่มีการอบรม
+  const byMonth = MONTHS.map((m, i) => ({ m, n: training.filter(t => Number(t.course_date?.slice(5, 7)) === i + 1).length })).filter(x => x.n > 0);
 
   const late = Array.from({ length: 12 }, (_, i) => data.late.find(l => l.year_be === year && l.month === i + 1)?.minutes ?? null);
   const lateKnown = late.filter((m): m is number => m !== null);
@@ -122,7 +122,7 @@ export default function HistorySheet({ data, year, radar, previous, printedBy }:
       </div>
 
       <div className="eh-tiles">
-        <Tile label={`อบรม ปี ${year}`} value={String(attended.length)} unit="หลักสูตร" note={`${byMonth.length} เดือนที่มีการอบรม${taught ? ` · วิทยากร ${taught}` : ""}`} />
+        <Tile label={`อบรม ปี ${year}`} value={String(training.length)} unit="หลักสูตร" note={`${byMonth.length} เดือนที่มีการอบรม${taught ? ` · รวมวิทยากร ${taught}` : ""}`} />
         <Tile label={`มาสายรวม ปี ${year}`} value={lateKnown.length ? fmtNum(lateSum) : "—"} unit={lateKnown.length ? "นาที" : undefined}
           note={lateKnown.length ? `บันทึกแล้ว ${lateKnown.length} เดือน` : "ไม่มีประวัติการมาทำงานสาย"} />
         <Tile label={`คณะกรรมการ ปี ${year}`} value={String(comYear)} unit="ชุด" note={`ทุกปีรวม ${data.committees.length} ชุด`} />
@@ -203,14 +203,14 @@ export default function HistorySheet({ data, year, radar, previous, printedBy }:
 
         <div>
           <h3>ประวัติการอบรม<span>ปี {year}</span></h3>
-          {attended.length === 0 ? <Empty>ไม่มีการอบรมในปีนี้</Empty> : <>
+          {training.length === 0 ? <Empty>ไม่มีการอบรมในปีนี้</Empty> : <>
             <table>
               <thead><tr><th>เดือน</th><th className="num">จำนวนหลักสูตร</th></tr></thead>
               <tbody>{byMonth.map(x => (
                 <tr key={x.m}><td>{x.m}</td><td className="num">{x.n}</td></tr>))}
               </tbody>
             </table>
-            {taught > 0 && <div className="muted" style={{ marginTop: 3 }}>เป็นวิทยากร {taught} หลักสูตร</div>}
+            {taught > 0 && <div className="muted" style={{ marginTop: 3 }}>รวมที่เป็นวิทยากร {taught} หลักสูตร</div>}
           </>}
         </div>
         <div>
