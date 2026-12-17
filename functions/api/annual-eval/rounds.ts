@@ -1,6 +1,7 @@
 import type { Env } from "../../lib/types";
 import { getTokenFromCookie, getSessionUser, hasRole } from "../../lib/auth";
 import { levelGroupForJobLevel } from "../../lib/annualEval";
+import { NOT_DOCTOR_SQL } from "../../lib/employeeHistory";
 
 interface RoundRow {
   id: number; year_be: number; name: string; start_date: string; end_date: string;
@@ -47,14 +48,14 @@ export const onRequestPost: PagesFunction<Env> = async (ctx) => {
 
   const db = ctx.env.HR_DB;
 
-  // Resolve target employees: confirmed (passed probation) staff within scope.
+  // Resolve target employees: confirmed (passed probation) staff within scope. ไม่รวมแพทย์
   let empSql = `SELECT e.id, e.emp_code, e.full_name, e.position, e.job_level,
                         e.department_id, e.division_id, e.supervisor,
                         d.name AS department_name, dv.name AS division_name, dv.approver_name AS deputy_director
                  FROM employees e
                  LEFT JOIN departments d ON d.id = e.department_id
                  LEFT JOIN divisions dv ON dv.id = e.division_id
-                 WHERE e.emp_status = 'passed'`;
+                 WHERE e.emp_status = 'passed' AND ${NOT_DOCTOR_SQL}`;
   const empParams: (string | number)[] = [];
   if (body.scope_division_id) { empSql += " AND e.division_id = ?"; empParams.push(body.scope_division_id); }
   if (body.scope_department_id) { empSql += " AND e.department_id = ?"; empParams.push(body.scope_department_id); }
@@ -67,7 +68,7 @@ export const onRequestPost: PagesFunction<Env> = async (ctx) => {
   const employees = empRows.results ?? [];
 
   if (employees.length === 0) {
-    return Response.json({ ok: false, error: "ไม่พบพนักงานที่ตรงเงื่อนไข (สถานะบรรจุแล้ว) ในขอบเขตที่เลือก" }, { status: 400 });
+    return Response.json({ ok: false, error: "ไม่พบพนักงานที่ตรงเงื่อนไข (สถานะบรรจุแล้ว ไม่รวมแพทย์) ในขอบเขตที่เลือก" }, { status: 400 });
   }
 
   const missingLevel = employees.filter(e => e.job_level == null);
