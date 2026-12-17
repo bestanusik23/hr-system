@@ -10,6 +10,7 @@ const BACKUP_TABLES = [
   "eval_topics", "eval_templates", "evaluations", "evaluation_scores", "evaluation_approvals",
   "training_courses", "training_attendees", "training_surveys", "training_certificates", "training_photos",
   "transfer_requests", "transfer_approvals",
+  "employee_late_monthly", "employee_committees", "employee_warnings", "employee_skill_scores",
   "recruit_appointments",
   "manpower_plan", "manpower_plan_overrides", "workforce_imports",
   "duty_orders",

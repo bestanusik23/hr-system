@@ -65,6 +65,8 @@ export const onRequestPatch: PagesFunction<Env> = async (ctx) => {
 
     const statements = [db.prepare("UPDATE annual_eval_rounds SET status = 'open', updated_at = datetime('now') WHERE id = ?").bind(id)];
     const notifStatements = [];
+    // ขั้น "ตนเอง" HR เป็นผู้บันทึกทุกใบ จึงแจ้งเตือนครั้งเดียวทั้งรอบ ไม่ใช่คนละรายการ
+    let selfCount = 0;
     for (const e of evals.results ?? []) {
       const steps = JSON.parse(e.workflow_steps_json) as AnnualEvalStep[];
       const step = firstStep(steps);
@@ -73,6 +75,7 @@ export const onRequestPatch: PagesFunction<Env> = async (ctx) => {
         "UPDATE annual_evaluations SET status = ?, updated_at = datetime('now') WHERE id = ?"
       ).bind(initialStatus, e.id));
 
+      if (step === "self") { selfCount++; continue; }
       const targets = await resolveStepNotifyTargets(db, step, e.department_id, e.division_id);
       const text = `รอบประเมินประจำปี "${round.name}" — ถึงคิวประเมิน ${e.snap_full_name}`;
       for (const t of targets) {
@@ -80,6 +83,11 @@ export const onRequestPatch: PagesFunction<Env> = async (ctx) => {
           "INSERT INTO notifications (target_user_id, target_role, icon, text, kind, link) VALUES (?, ?, '📋', ?, 'annual_eval', ?)"
         ).bind(t.target_user_id ?? null, t.target_role ?? null, text, `/annual-eval/${e.id}`));
       }
+    }
+    if (selfCount > 0) {
+      notifStatements.push(db.prepare(
+        "INSERT INTO notifications (target_user_id, target_role, icon, text, kind, link) VALUES (NULL, 'hr', '📋', ?, 'annual_eval', '/annual-eval')"
+      ).bind(`รอบประเมินประจำปี "${round.name}" — รอบันทึกผลประเมินตนเอง ${selfCount} คน`));
     }
     for (let i = 0; i < statements.length; i += 50) await db.batch(statements.slice(i, i + 50));
     for (let i = 0; i < notifStatements.length; i += 50) await db.batch(notifStatements.slice(i, i + 50));

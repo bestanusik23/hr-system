@@ -7,7 +7,7 @@ interface Band { id: number; metric: string; level_group: string | null; min_val
 const METRIC_LABEL: Record<string, string> = {
   sick_leave: "ลาป่วย (วัน)", personal_leave: "ลากิจ (วัน)", vacation_leave: "ลาพักผ่อน (วัน)",
   late_minutes: "มาสาย (นาที)", training_count: "จำนวนหลักสูตรอบรม", hospital_activity: "กิจกรรมโรงพยาบาล",
-  committee: "คณะกรรมการ",
+  committee: "คณะกรรมการ", warning: "ใบเตือน (ใบ)",
 };
 
 function RoleAssignCard({ roleKey, label }: { roleKey: "quality_head" | "director"; label: string }) {
@@ -145,7 +145,7 @@ export default function AdminConfig() {
 
       <div>
         <div style={{ fontSize: 14, fontWeight: 700, color: "#334155", marginBottom: 12 }}>
-          เกณฑ์แปลงสถิติเป็นคะแนน (ลา/สาย/อบรม)
+          เกณฑ์แปลงสถิติเป็นคะแนน (ลา/สาย/อบรม/กิจกรรม/กรรมการ/ใบเตือน)
         </div>
         {loading ? (
           <div style={{ textAlign: "center", padding: 30, color: "#94a3b8" }}>กำลังโหลด…</div>

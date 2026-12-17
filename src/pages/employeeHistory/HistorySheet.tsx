@@ -1,0 +1,222 @@
+import type { ReactNode } from "react";
+import { formatThaiDate, tenure } from "../../utils/date";
+import { RadarChart, LateChart } from "./charts";
+import { yearBE, fmtNum, type History, type RadarSource } from "./historyApi";
+
+// หน้าสรุป 1 หน้า A4 — จำนวนแถวแต่ละส่วนถูกจำกัดไว้ให้พอดีหน้าเดียวเสมอ รายการที่เกินดูได้ในส่วนจัดการข้อมูลด้านล่าง
+const MAX_TRAIN = 7, MAX_COMMITTEE = 4, MAX_WARN = 2, MAX_EVAL = 5;
+
+export const SHEET_CSS = `
+  .eh-sheet { width: 794px; max-width: 100%; margin: 0 auto; background: #fff; padding: 34px 38px; color: #1c2333;
+    border-radius: 6px; box-shadow: 0 6px 28px rgba(15,35,90,.13); font-size: 12px; line-height: 1.45; box-sizing: border-box; }
+  .eh-sheet * { box-sizing: border-box; }
+  .eh-sheet h3 { margin: 0 0 6px; font-size: 12.5px; font-weight: 700; color: #0a2463; border-bottom: 1px solid #dfe5f0; padding-bottom: 4px;
+    display: flex; justify-content: space-between; gap: 8px; }
+  .eh-sheet h3 span { font-weight: 400; font-size: 11px; color: #64748b; }
+  .eh-sheet table { width: 100%; border-collapse: collapse; }
+  .eh-sheet td, .eh-sheet th { padding: 2px 4px; text-align: left; vertical-align: top; border-bottom: 1px solid #f0f3f9; font-size: 11.5px; }
+  .eh-sheet th { color: #64748b; font-weight: 500; font-size: 10.5px; }
+  .eh-sheet .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .eh-sheet .clip { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; word-break: break-all; }
+  .eh-sheet .muted { color: #64748b; font-size: 11px; }
+  .eh-two { display: grid; grid-template-columns: 1.15fr 1fr; gap: 12px 22px; margin-top: 12px; }
+  .eh-two > div { min-width: 0; }
+  .eh-tiles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 12px; }
+  @media screen and (max-width: 720px) {
+    .eh-sheet { padding: 20px 16px; }
+    .eh-two { grid-template-columns: minmax(0, 1fr); }
+    .eh-tiles { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media print {
+    @page { size: A4 portrait; margin: 10mm; }
+    html, body { background: #fff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    #root *:not(:has(.eh-sheet)):not(.eh-sheet):not(.eh-sheet *) { display: none !important; }
+    #root, #root *:has(.eh-sheet) { display: block !important; padding: 0 !important; margin: 0 !important; max-width: none !important;
+      min-height: 0 !important; background: #fff !important; }
+    .eh-sheet { width: 100%; padding: 0; box-shadow: none; border-radius: 0; break-inside: avoid; }
+  }
+`;
+
+const STATUS: Record<string, string> = { probation: "ทดลองงาน", passed: "พนักงานปัจจุบัน", transferred: "พนักงานปัจจุบัน (โอนย้าย)", resigned: "ลาออก" };
+
+function Tile({ label, value, unit, note, alert }: { label: string; value: string; unit?: string; note: string; alert?: boolean }) {
+  return (
+    <div style={{ background: alert ? "#fef2f2" : "#f6f8fc", border: `1px solid ${alert ? "#fecaca" : "#e3e8f2"}`, borderRadius: 8, padding: "8px 10px" }}>
+      <div style={{ fontSize: 10.5, color: "#64748b" }}>{alert ? "⚠ " : ""}{label}</div>
+      <div style={{ fontSize: 20, fontWeight: 700, color: alert ? "#b91c1c" : "#0a2463", lineHeight: 1.25 }}>
+        {value}{unit && <span style={{ fontSize: 11, fontWeight: 500, color: "#64748b" }}> {unit}</span>}
+      </div>
+      <div style={{ fontSize: 10, color: "#64748b" }}>{note}</div>
+    </div>
+  );
+}
+
+const Empty = ({ children }: { children: ReactNode }) => <div style={{ color: "#64748b", padding: "8px 0", fontSize: 11.5 }}>{children}</div>;
+const More = ({ n, unit }: { n: number; unit: string }) => n > 0 ? <div className="muted" style={{ marginTop: 3 }}>และอีก {n} {unit}</div> : null;
+
+/** จุดเด่น/ควรพัฒนา: แกนที่ได้คะแนนสูงสุดและต่ำสุด — ไม่สรุปเมื่อทุกแกนเท่ากัน */
+function highlights(source: RadarSource) {
+  const vals = source.axes.map(a => a.value);
+  const hi = Math.max(...vals), lo = Math.min(...vals);
+  if (hi === lo) return null;
+  const pick = (v: number) => {
+    const names = source.axes.filter(a => a.value === v).map(a => a.label);
+    return names.slice(0, 3).join(", ") + (names.length > 3 ? ` และอีก ${names.length - 3} ด้าน` : "");
+  };
+  return { strong: pick(hi), weak: pick(lo) };
+}
+
+export default function HistorySheet({ data, year, radar, previous, printedBy }: {
+  data: History; year: number; radar: RadarSource | null; previous: RadarSource | null; printedBy: string;
+}) {
+  const e = data.employee;
+  const training = data.training.filter(t => yearBE(t.course_date) === year);
+  const attended = training.filter(t => !t.is_trainer);
+  const hours = attended.reduce((s, t) => s + (t.hours ?? 0), 0);
+  const noTime = attended.filter(t => t.hours === null).length;
+  const taught = training.length - attended.length;
+
+  const late = Array.from({ length: 12 }, (_, i) => data.late.find(l => l.year_be === year && l.month === i + 1)?.minutes ?? null);
+  const lateKnown = late.filter((m): m is number => m !== null);
+  const lateSum = lateKnown.reduce((a, b) => a + b, 0);
+
+  const comYear = data.committees.filter(c => c.year_be === year).length;
+  const warnYear = data.warnings.filter(w => yearBE(w.warn_date) === year).length;
+  const latestEval = data.evaluations.find(v => v.approved && v.percent !== null);
+  const hl = radar ? highlights(radar) : null;
+
+  return (
+    <div className="eh-sheet">
+      <div style={{ display: "flex", alignItems: "center", gap: 14, borderBottom: "2px solid #0038C6", paddingBottom: 10 }}>
+        <img src="/logo-nobg.png" alt="โรงพยาบาลเชียงราย ราม" style={{ height: 44 }} />
+        <div style={{ flex: 1 }}>
+          <div style={{ fontSize: 17, fontWeight: 700, color: "#0a2463" }}>ประวัติพนักงาน</div>
+          <div className="muted">โรงพยาบาลเชียงราย ราม</div>
+        </div>
+        <div style={{ textAlign: "right" }}>
+          <div className="muted">ข้อมูลประจำปี</div>
+          <div style={{ fontSize: 17, fontWeight: 700, color: "#0038C6" }}>{year}</div>
+        </div>
+      </div>
+
+      <div style={{ marginTop: 12 }}>
+        <div style={{ fontSize: 19, fontWeight: 700, color: "#0a2463" }}>{e.full_name}</div>
+        <div style={{ color: "#475569" }}>{[e.position, e.department_name, e.division_name].filter(Boolean).join(" · ") || "—"}</div>
+        <div className="muted" style={{ marginTop: 3, display: "flex", flexWrap: "wrap", gap: "2px 18px" }}>
+          <span>รหัสพนักงาน {e.emp_code || "—"}</span>
+          <span>เริ่มงาน {formatThaiDate(e.start_date)}</span>
+          {e.emp_status === "resigned"
+            ? <span>ลาออก {formatThaiDate(e.resign_date)}</span>
+            : <span>อายุงาน {tenure(e.start_date)}</span>}
+          <span>สถานะ {STATUS[e.emp_status] ?? e.emp_status}{e.emp_type ? ` (${e.emp_type})` : ""}</span>
+        </div>
+      </div>
+
+      <div className="eh-tiles">
+        <Tile label={`ชั่วโมงอบรม ปี ${year}`} value={fmtNum(hours)} unit="ชม." note={`${attended.length} หลักสูตร${taught ? ` · วิทยากร ${taught}` : ""}`} />
+        <Tile label={`มาสายรวม ปี ${year}`} value={lateKnown.length ? fmtNum(lateSum) : "—"} unit={lateKnown.length ? "นาที" : undefined}
+          note={lateKnown.length ? `บันทึกแล้ว ${lateKnown.length} เดือน` : "ยังไม่บันทึก"} />
+        <Tile label={`คณะกรรมการ ปี ${year}`} value={String(comYear)} unit="ชุด" note={`ทุกปีรวม ${data.committees.length} ชุด`} />
+        <Tile label={`ตักเตือน ปี ${year}`} value={String(warnYear)} unit="ครั้ง" note={`ทุกปีรวม ${data.warnings.length} ครั้ง`} alert={warnYear > 0} />
+        <Tile label="ผลประเมินล่าสุด" value={latestEval ? fmtNum(latestEval.percent!) : "—"} unit={latestEval ? "/ 100" : undefined}
+          note={latestEval ? `เกรด ${latestEval.grade ?? "—"} · ${latestEval.label}` : "ยังไม่มีผลที่อนุมัติแล้ว"} />
+      </div>
+
+      <div className="eh-two">
+        <div>
+          <h3>แผนภูมิเรดาร์ทักษะ<span>คะแนนเต็ม 5</span></h3>
+          {radar ? <>
+            <RadarChart axes={radar.axes} previous={previous?.axes} />
+            <div className="muted" style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: "2px 16px" }}>
+              <span><span style={{ color: "#0038C6", fontWeight: 700 }}>━</span> {radar.label}</span>
+              {previous && <span><span style={{ color: "#8a94a8", fontWeight: 700 }}>╌</span> {previous.label}</span>}
+            </div>
+          </> : <Empty>ยังไม่มีคะแนนทักษะ</Empty>}
+        </div>
+        <div>
+          <h3>คะแนนรายทักษะ{previous && <span>ล่าสุด / ครั้งก่อน</span>}</h3>
+          {radar ? <>
+            <table><tbody>
+              {radar.axes.map((a, i) => (
+                <tr key={a.label}>
+                  <td><div className="clip" title={a.label}>{a.label}</div></td>
+                  <td className="num"><b>{a.value.toFixed(2)}</b>{previous && <span className="muted"> / {previous.axes[i].value.toFixed(2)}</span>}</td>
+                </tr>
+              ))}
+            </tbody></table>
+            {hl && <div style={{ marginTop: 7, fontSize: 11.5 }}>
+              <div><b style={{ color: "#0a2463" }}>จุดเด่น:</b> {hl.strong}</div>
+              <div><b style={{ color: "#0a2463" }}>ควรพัฒนา:</b> {hl.weak}</div>
+            </div>}
+          </> : <Empty>—</Empty>}
+        </div>
+
+        <div>
+          <h3>นาทีที่มาสายรายเดือน<span>ปี {year} · นาที</span></h3>
+          <LateChart minutes={late} />
+        </div>
+        <div>
+          <h3>ประวัติคะแนนการประเมิน</h3>
+          {data.evaluations.length === 0 ? <Empty>ยังไม่มีผลประเมิน</Empty> : <>
+            <table>
+              <thead><tr><th>รอบประเมิน</th><th className="num">คะแนน (%)</th><th className="num">เกรด</th></tr></thead>
+              <tbody>{data.evaluations.slice(0, MAX_EVAL).map(v => (
+                <tr key={v.key}>
+                  <td><div className="clip" title={v.label}>{v.label}{!v.approved && <span className="muted"> (รออนุมัติ)</span>}</div></td>
+                  <td className="num">{v.percent === null ? "—" : fmtNum(v.percent)}</td>
+                  <td className="num">{v.grade ?? "—"}</td>
+                </tr>))}
+              </tbody>
+            </table>
+            <More n={data.evaluations.length - MAX_EVAL} unit="รอบ" />
+          </>}
+        </div>
+
+        <div>
+          <h3>ประวัติการอบรม<span>ปี {year}</span></h3>
+          {training.length === 0 ? <Empty>ไม่มีการอบรมในปีนี้</Empty> : <>
+            <table>
+              <thead><tr><th>วันที่</th><th>หลักสูตร</th><th className="num">ชม.</th></tr></thead>
+              <tbody>{training.slice(0, MAX_TRAIN).map(t => (
+                <tr key={t.id}>
+                  <td style={{ whiteSpace: "nowrap" }}>{formatThaiDate(t.course_date)}</td>
+                  <td><div className="clip" title={t.course}>{t.is_trainer ? "[วิทยากร] " : ""}{t.course}</div></td>
+                  <td className="num">{t.hours === null ? "—" : fmtNum(t.hours)}</td>
+                </tr>))}
+              </tbody>
+            </table>
+            <More n={training.length - MAX_TRAIN} unit="หลักสูตร" />
+            {noTime > 0 && <div className="muted" style={{ marginTop: 3 }}>{noTime} หลักสูตรไม่ได้ระบุเวลา จึงไม่นับชั่วโมง</div>}
+          </>}
+        </div>
+        <div>
+          <h3>ประวัติคณะกรรมการประจำปี</h3>
+          {data.committees.length === 0 ? <Empty>ไม่มีรายการ</Empty> : <>
+            <table><tbody>{data.committees.slice(0, MAX_COMMITTEE).map(c => (
+              <tr key={c.id}>
+                <td style={{ width: 36 }}>{c.year_be}</td>
+                <td><div className="clip" title={c.committee}>{c.committee}{c.role ? <span className="muted"> · {c.role}</span> : null}</div></td>
+              </tr>))}
+            </tbody></table>
+            <More n={data.committees.length - MAX_COMMITTEE} unit="ชุด" />
+          </>}
+          <h3 style={{ marginTop: 12 }}>ประวัติการได้รับการตักเตือน</h3>
+          {data.warnings.length === 0 ? <Empty>ไม่มีรายการ</Empty> : <>
+            <table><tbody>{data.warnings.slice(0, MAX_WARN).map(w => (
+              <tr key={w.id}>
+                <td style={{ whiteSpace: "nowrap", width: 70 }}>{formatThaiDate(w.warn_date)}</td>
+                <td><b>{w.level}</b><div className="clip" title={w.reason}>{w.reason}</div></td>
+              </tr>))}
+            </tbody></table>
+            <More n={data.warnings.length - MAX_WARN} unit="ครั้ง" />
+          </>}
+        </div>
+      </div>
+
+      <div className="muted" style={{ marginTop: 14, paddingTop: 6, borderTop: "1px solid #dfe5f0", display: "flex", justifyContent: "space-between", gap: 12, fontSize: 10 }}>
+        <span>เอกสารลับ ใช้ภายในฝ่ายทรัพยากรบุคคลเท่านั้น</span>
+        <span>ออกโดย {printedBy} · {formatThaiDate(new Date().toISOString())}</span>
+      </div>
+    </div>
+  );
+}

@@ -1,11 +1,16 @@
 import type { Env } from "../../lib/types";
 import { getTokenFromCookie, getSessionUser, hasRole } from "../../lib/auth";
+import { LEVEL_GROUPS } from "../../lib/annualEval";
 
 interface CategoryRow {
   id: number; template_id: number; name: string; weight_points: number;
-  rater_roles_json: string; sort_order: number;
+  rater_roles_json: string; self_score: number; sort_order: number;
 }
-interface ItemRow { id: number; category_id: number; text: string; sort_order: number; }
+interface ItemInput {
+  text: string; sort_order: number; min_score?: number; max_score?: number; allow_decimal?: number;
+  stat_metric?: string | null; criteria_text?: string | null;
+}
+interface ItemRow extends ItemInput { id: number; category_id: number; }
 interface TemplateRow {
   id: number; level_group: string; version: number; label: string;
   workflow_steps_json: string; is_active: number; created_by: string | null; created_at: string;
@@ -67,11 +72,11 @@ export const onRequestPost: PagesFunction<Env> = async (ctx) => {
 
   const body = await ctx.request.json().catch(() => null) as {
     level_group?: string; label?: string; workflow_steps?: string[];
-    categories?: { name: string; weight_points: number; rater_roles: string[]; sort_order: number;
-                    items: { text: string; sort_order: number }[] }[];
+    categories?: { name: string; weight_points: number; rater_roles: string[]; self_score?: number; sort_order: number;
+                    items: ItemInput[] }[];
   } | null;
 
-  if (!body?.level_group || !["1", "2-3", "4"].includes(body.level_group)) {
+  if (!body?.level_group || !(LEVEL_GROUPS as readonly string[]).includes(body.level_group)) {
     return Response.json({ ok: false, error: "level_group ไม่ถูกต้อง" }, { status: 400 });
   }
   if (!body.label?.trim() || !Array.isArray(body.workflow_steps) || body.workflow_steps.length === 0) {
@@ -82,7 +87,13 @@ export const onRequestPost: PagesFunction<Env> = async (ctx) => {
   }
   const totalWeight = body.categories.reduce((s, c) => s + Number(c.weight_points || 0), 0);
   if (Math.abs(totalWeight - 100) > 0.01) {
-    return Response.json({ ok: false, error: `น้ำหนักรวมต้องเท่ากับ 100 (ปัจจุบัน ${totalWeight})` }, { status: 400 });
+    return Response.json({ ok: false, error: `คะแนนเต็มทุกหมวดต้องรวมกันเท่ากับ 100 (ปัจจุบัน ${totalWeight})` }, { status: 400 });
+  }
+  for (const it of body.categories.flatMap(c => c.items ?? [])) {
+    const max = it.max_score ?? 5, min = it.min_score ?? 1;
+    if (!Number.isInteger(max) || !Number.isInteger(min) || max < 1 || min < 0 || min > max) {
+      return Response.json({ ok: false, error: `คะแนนเต็มของข้อ "${it.text}" ไม่ถูกต้อง` }, { status: 400 });
+    }
   }
 
   const db = ctx.env.HR_DB;
@@ -101,12 +112,14 @@ export const onRequestPost: PagesFunction<Env> = async (ctx) => {
 
   for (const cat of body.categories) {
     const catResult = await db.prepare(
-      "INSERT INTO annual_eval_categories (template_id, name, weight_points, rater_roles_json, sort_order) VALUES (?, ?, ?, ?, ?)"
-    ).bind(templateId, cat.name, cat.weight_points, JSON.stringify(cat.rater_roles ?? []), cat.sort_order).run();
+      "INSERT INTO annual_eval_categories (template_id, name, weight_points, rater_roles_json, self_score, sort_order) VALUES (?, ?, ?, ?, ?, ?)"
+    ).bind(templateId, cat.name, cat.weight_points, JSON.stringify(cat.rater_roles ?? []), cat.self_score ? 1 : 0, cat.sort_order).run();
     const categoryId = catResult.meta.last_row_id as number;
     for (const item of cat.items ?? []) {
-      await db.prepare("INSERT INTO annual_eval_items (category_id, text, sort_order) VALUES (?, ?, ?)")
-        .bind(categoryId, item.text, item.sort_order).run();
+      await db.prepare(`INSERT INTO annual_eval_items
+          (category_id, text, min_score, max_score, allow_decimal, stat_metric, criteria_text, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+        .bind(categoryId, item.text, item.min_score ?? 1, item.max_score ?? 5, item.allow_decimal ? 1 : 0,
+              item.stat_metric ?? null, item.criteria_text ?? null, item.sort_order).run();
     }
   }
 

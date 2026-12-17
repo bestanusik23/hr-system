@@ -103,7 +103,7 @@ export const onRequestPost: PagesFunction<Env> = async (ctx) => {
   for (const e of employees) {
     const levelGroup = levelGroupForJobLevel(e.job_level!);
     const templateId = levelGroup ? templateByLevelGroup.get(levelGroup) : undefined;
-    if (!templateId) continue; // defensive — shouldn't happen, all 3 level_groups are seeded
+    if (!templateId) continue; // defensive — shouldn't happen, all level_groups are seeded
     statements.push(db.prepare(`
       INSERT INTO annual_evaluations
         (round_id, employee_id, template_id, snap_full_name, snap_emp_code, snap_position,

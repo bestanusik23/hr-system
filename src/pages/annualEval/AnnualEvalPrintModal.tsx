@@ -1,7 +1,7 @@
 import { useState } from "react";
 
-interface Category { id: number; name: string; weight_points: number; rater_roles_json: string; sort_order: number; }
-interface Item { id: number; category_id: number; text: string; sort_order: number; }
+interface Category { id: number; name: string; weight_points: number; rater_roles_json: string; self_score: number; sort_order: number; }
+interface Item { id: number; category_id: number; text: string; max_score: number; stat_metric: string | null; sort_order: number; }
 interface ScoreRow { item_id: number; rater_role: string; score: number | null; reason: string | null; created_by: string | null; }
 interface Stats {
   period_start: string | null; period_end: string | null; sick_leave_days: number; personal_leave_days: number;
@@ -9,8 +9,8 @@ interface Stats {
   hospital_activity_count: number; committee_count: number; warning_count: number;
 }
 interface Comment { source: string; item_order: number; text: string; }
-interface CategoryBreakdown { category_id: number; raw_by_rater: Record<string, number>; category_raw: number; category_weighted: number; }
-interface ScoreResult { total_raw_score: number; total_weighted_score: number; total_percent: number; grade: string; category_breakdown: CategoryBreakdown[]; }
+interface CategoryBreakdown { category_id: number; raw_by_rater: Record<string, number>; category_raw: number; category_raw_max: number; category_weighted: number; }
+interface ScoreResult { total_raw_score: number; total_raw_max: number; total_weighted_score: number; total_percent: number; grade: string; category_breakdown: CategoryBreakdown[]; }
 interface PrintData {
   ok: boolean; error?: string;
   document_no: string; print_count: number; is_copy: boolean; printed_by_name: string;
@@ -21,11 +21,17 @@ interface PrintData {
 }
 interface Props { evalId: number; onClose: () => void; }
 
+// ผู้ลงนามฝั่งฝ่ายบุคคลตามแบบฟอร์ม FM-HR-01-28
+const HR_SIGNER = "รอง ผอ.ฝ่ายบริหารค่าตอบแทนและพัฒนาคุณภาพ";
 const RATER_LABEL: Record<string, string> = {
+  self: "ตนเอง",
   head: "หัวหน้าแผนก", deputy: "รองผู้อำนวยการฝ่าย", quality_head: "หัวหน้าส่วนงานคุณภาพ",
   hr: "ฝ่ายบุคคล", director: "ผู้อำนวยการ/ผู้ได้รับมอบหมาย",
 };
+const fmt = (n: number) => String(Math.round(n * 100) / 100);
+const esc = (s: unknown) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const COMMENT_LABEL: Record<string, string> = {
+  self_strength: "จุดแข็ง (ผู้รับการประเมิน)", self_development: "สิ่งที่ต้องพัฒนา (ผู้รับการประเมิน)",
   head_strength: "จุดแข็ง (หัวหน้าแผนก)", head_development: "สิ่งที่ต้องพัฒนา (หัวหน้าแผนก)",
   deputy_strength: "จุดแข็ง (รองผู้อำนวยการฝ่าย)", deputy_development: "สิ่งที่ต้องพัฒนา (รองผู้อำนวยการฝ่าย)",
   director_comment: "ความคิดเห็นผู้อำนวยการ", hr_comment: "ความเห็นเพิ่มเติมจาก HR",
@@ -53,49 +59,59 @@ function generatePrintHTML(data: PrintData): string {
 
   const categoryTables = cats.map(cat => {
     const raters = JSON.parse(cat.rater_roles_json) as string[];
+    const columns = cat.self_score ? ["self", ...raters] : raters;
     const catItems = items.filter(i => i.category_id === cat.id).sort((a, b) => a.sort_order - b.sort_order);
     const breakdown = breakdownByCategory.get(cat.id);
     const itemRows = catItems.map(item => `
       <tr>
-        <td style="text-align:left">${item.text}</td>
-        ${raters.map(r => {
+        <td style="text-align:left">${esc(item.text)}</td>
+        <td class="center">${item.max_score}</td>
+        ${columns.map(r => {
           const s = scoreByItemRater.get(`${item.id}:${r}`);
-          return `<td class="center">${s?.score ?? "—"}</td>`;
+          return `<td class="center">${s?.score != null ? fmt(s.score) : "—"}</td>`;
         }).join("")}
       </tr>`).join("");
-    const subtotalCells = raters.map(r => `<td class="center bold">${breakdown?.raw_by_rater[r] ?? "—"}</td>`).join("");
+    const selfSum = catItems.reduce((s, i) => s + (scoreByItemRater.get(`${i.id}:self`)?.score ?? 0), 0);
+    const subtotalCells = columns.map(r =>
+      `<td class="center bold">${r === "self" ? fmt(selfSum) : breakdown ? fmt(breakdown.raw_by_rater[r] ?? 0) : "—"}</td>`).join("");
     return `
+      <div class="keep">
       <table style="margin-bottom:6px">
         <thead>
-          <tr><th colspan="${raters.length + 1}" class="sec-title">${cat.name} (น้ำหนัก ${cat.weight_points})</th></tr>
+          <tr><th colspan="${columns.length + 2}" class="sec-title">${esc(cat.name)} (เต็ม ${cat.weight_points} คะแนน)</th></tr>
           <tr class="bg2">
             <th style="text-align:left">หัวข้อการประเมิน</th>
-            ${raters.map(r => `<th class="center">${RATER_LABEL[r] ?? r}</th>`).join("")}
+            <th class="center" style="width:9%">เต็ม</th>
+            ${columns.map(r => `<th class="center" style="width:13%">${RATER_LABEL[r] ?? r}</th>`).join("")}
           </tr>
         </thead>
         <tbody>
           ${itemRows}
           <tr style="background:#ebebeb">
             <td class="right bold">รวมคะแนนดิบ</td>
+            <td class="center">${breakdown?.category_raw_max ?? "—"}</td>
             ${subtotalCells}
           </tr>
         </tbody>
       </table>
       <div style="text-align:right;font-size:9.5pt;margin-bottom:10px">
-        คะแนนหลังถ่วงน้ำหนัก: <strong>${breakdown ? Math.round(breakdown.category_weighted * 100) / 100 : "—"}</strong> / ${cat.weight_points}
+        คะแนนที่ได้: <strong>${breakdown ? fmt(breakdown.category_weighted) : "—"}</strong> / ${cat.weight_points}
+      </div>
       </div>`;
   }).join("");
 
-  const statsRows = data.stats ? `
-    <tr><td>ลาป่วย</td><td class="center">${data.stats.sick_leave_days} วัน</td></tr>
-    <tr class="bg2"><td>ลากิจ</td><td class="center">${data.stats.personal_leave_days} วัน</td></tr>
-    <tr><td>ลาพักผ่อน</td><td class="center">${data.stats.vacation_leave_days} วัน</td></tr>
-    <tr class="bg2"><td>มาสาย</td><td class="center">${data.stats.late_minutes} นาที</td></tr>
-    <tr><td>จำนวนหลักสูตรอบรม</td><td class="center">${data.stats.training_count}</td></tr>
-    <tr class="bg2"><td>กิจกรรมโรงพยาบาล</td><td class="center">${data.stats.hospital_activity_count}</td></tr>
-    <tr><td>คณะกรรมการ</td><td class="center">${data.stats.committee_count}</td></tr>
-    <tr class="bg2"><td>ใบเตือน</td><td class="center">${data.stats.warning_count}</td></tr>
-  ` : `<tr><td colspan="2" class="center" style="color:#888">ไม่มีข้อมูล</td></tr>`;
+  // 2 รายการต่อแถว เพื่อให้แบบประเมินจบใน 2 หน้า
+  const st = data.stats;
+  const statList: [string, string][] = st ? [
+    ["ลาป่วย", `${st.sick_leave_days} วัน`], ["ลากิจ", `${st.personal_leave_days} วัน`],
+    ["ลาพักผ่อน", `${st.vacation_leave_days} วัน`], ["มาสาย", `${st.late_minutes} นาที`],
+    ["จำนวนหลักสูตรอบรม", `${st.training_count} หลักสูตร`], ["กิจกรรมโรงพยาบาล", `${st.hospital_activity_count} กิจกรรม`],
+    ["คณะกรรมการ", `${st.committee_count} คณะ`], ["ใบเตือน", `${st.warning_count} ใบ`],
+  ] : [];
+  const statsRows = st
+    ? [0, 2, 4, 6].map(i => `<tr>${statList.slice(i, i + 2).map(([k, v]) =>
+        `<td style="width:30%">${k}</td><td class="center" style="width:20%">${v}</td>`).join("")}</tr>`).join("")
+    : `<tr><td colspan="4" class="center" style="color:#888">ไม่มีข้อมูล</td></tr>`;
 
   const commentBlocks = Object.entries(COMMENT_LABEL).map(([source, label]) => {
     const list = data.comments.filter(c => c.source === source).sort((a, b) => a.item_order - b.item_order);
@@ -104,7 +120,7 @@ function generatePrintHTML(data: PrintData): string {
       <div style="margin-bottom:8px">
         <div class="bold" style="font-size:9.5pt">${label}</div>
         <ul style="padding-left:18px;margin:2px 0">
-          ${list.map(c => `<li>${c.text}</li>`).join("")}
+          ${list.map(c => `<li>${esc(c.text)}</li>`).join("")}
         </ul>
       </div>`;
   }).join("");
@@ -112,15 +128,15 @@ function generatePrintHTML(data: PrintData): string {
   const signerRoles = [...new Set(cats.flatMap(c => JSON.parse(c.rater_roles_json) as string[]))];
   const signatureBoxes = [
     { label: "ผู้รับการประเมิน", name: "" },
-    ...signerRoles.map(r => ({
+    ...signerRoles.filter(r => r !== "hr").map(r => ({
       label: RATER_LABEL[r] ?? r,
       name: raterNames.get(r) ?? (r === "head" ? String(ev.snap_department_head ?? "") : r === "deputy" ? String(ev.snap_deputy_director ?? "") : ""),
     })),
-    { label: "ผู้จัดการฝ่ายบุคคล", name: "" },
+    { label: HR_SIGNER, name: "" },
   ];
   const sigBoxesHTML = signatureBoxes.map(b => `
-    <td class="center" style="width:${Math.floor(100 / signatureBoxes.length)}%;vertical-align:bottom;padding-bottom:4px">
-      <div style="border-top:1px solid #000;margin:0 8px;padding-top:5px">${b.name}</div>
+    <td class="center" style="width:${Math.floor(100 / signatureBoxes.length)}%;vertical-align:top;padding:38px 4px 6px">
+      <div style="border-top:1px solid #000;margin:0 6px;padding-top:4px;min-height:22px">${esc(b.name)}</div>
       <div style="font-size:9pt;margin-top:2px">${b.label}</div>
       <div style="font-size:8.5pt;color:#555">วันที่ ……/……/………</div>
     </td>`).join("");
@@ -145,6 +161,7 @@ function generatePrintHTML(data: PrintData): string {
   .bold { font-weight: 700; }
   .center { text-align: center; }
   .right { text-align: right; }
+  .keep { break-inside: avoid; page-break-inside: avoid; }
   .doc-no { font-family: Arial, sans-serif; font-size: 8pt; text-align: right; white-space: nowrap; }
   .sec-title { background: #c0c8d8; font-weight: 700; text-align: center; padding: 4px; font-size: 10pt; }
   .watermark { position: fixed; top: 45%; left: 50%; transform: translate(-50%,-50%) rotate(-42deg);
@@ -225,29 +242,31 @@ ${data.is_copy ? '<div class="watermark">COPY</div>' : ""}
 
   <table style="margin-bottom:10px">
     <tr class="bg2">
-      <th class="center">คะแนนดิบรวม</th>
-      <th class="center">คะแนนหลังถ่วงน้ำหนัก (เต็ม 20)</th>
-      <th class="center">คิดเป็นร้อยละ</th>
+      <th class="center">คะแนนรวม (เต็ม 100)</th>
       <th class="center">เกรด</th>
     </tr>
     <tr>
-      <td class="center">${data.score_result.total_raw_score}</td>
-      <td class="center bold" style="font-size:13pt">${data.score_result.total_weighted_score}</td>
-      <td class="center">${data.score_result.total_percent}%</td>
+      <td class="center bold" style="font-size:15pt">${data.score_result.total_weighted_score.toFixed(2)}</td>
       <td class="center bold" style="font-size:15pt">${data.score_result.grade}</td>
+    </tr>
+    <tr>
+      <td colspan="2" class="center" style="font-size:8.5pt;color:#333">
+        A = 90 ขึ้นไป &nbsp;|&nbsp; B+ 85–89.99 &nbsp;|&nbsp; B 80–84.99 &nbsp;|&nbsp; C+ 70–79.99 &nbsp;|&nbsp; C 60–69.99 &nbsp;|&nbsp; F ต่ำกว่า 60
+        <br>ตัดทศนิยม 2 ตำแหน่ง ไม่ปัดขึ้น
+      </td>
     </tr>
   </table>
 
   <table style="margin-bottom:10px">
-    <tr><th colspan="2" class="sec-title">สถิติการปฏิบัติงาน</th></tr>
+    <tr><th colspan="4" class="sec-title">สถิติการปฏิบัติงาน${data.template.level_group === "4" ? " (วันลา มาสาย อบรม ไม่นำมาคิดคะแนน)" : ""}</th></tr>
     ${statsRows}
   </table>
 
   ${commentBlocks ? `<div style="margin-bottom:10px">${commentBlocks}</div>` : ""}
 
-  <table>
+  <table class="keep">
     <tr><td colspan="${signatureBoxes.length}" class="sec-title">ลายมือชื่อผู้เกี่ยวข้อง</td></tr>
-    <tr style="height:80px">${sigBoxesHTML}</tr>
+    <tr>${sigBoxesHTML}</tr>
   </table>
 
   <div style="border-top:1.5px solid #000;padding-top:6px;margin-top:10px;display:flex;justify-content:space-between;font-size:8.5pt;color:#444">

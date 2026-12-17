@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { EVAL_STATUS_META } from "./RoundDetail";
 import AnnualEvalPrintModal from "./AnnualEvalPrintModal";
 
@@ -12,8 +12,12 @@ interface EvalDetail {
   round_name: string;
 }
 interface Template { id: number; level_group: string; workflow_steps_json: string; label: string; }
-interface Category { id: number; template_id: number; name: string; weight_points: number; rater_roles_json: string; sort_order: number; }
-interface Item { id: number; category_id: number; text: string; sort_order: number; }
+interface Category { id: number; template_id: number; name: string; weight_points: number; rater_roles_json: string; self_score: number; sort_order: number; }
+interface Item {
+  id: number; category_id: number; text: string; sort_order: number;
+  min_score: number; max_score: number; allow_decimal: number; stat_metric: string | null; criteria_text: string | null;
+}
+interface AutoScore { item_id: number; score: number | null; reason: string; }
 interface ScoreRow { item_id: number; rater_role: string; score: number | null; reason: string | null; submitted_at: string | null; }
 interface Stats {
   period_start: string | null; period_end: string | null; sick_leave_days: number; personal_leave_days: number;
@@ -24,19 +28,27 @@ interface Comment { source: string; item_order: number; text: string; }
 interface Props { evalId: number; onClose: () => void; onSaved: () => void; }
 
 const STEP_LABEL: Record<string, string> = {
-  head: "หัวหน้าแผนก", deputy: "รองผู้อำนวยการฝ่าย", quality: "ส่วนงานคุณภาพ",
+  self: "ตนเอง", head: "หัวหน้าแผนก", deputy: "รองผู้อำนวยการฝ่าย", quality: "ส่วนงานคุณภาพ",
   hr: "HR", director: "ผู้อำนวยการ/ผู้ได้รับมอบหมาย", summary: "สรุปผล",
 };
 // Matches functions/lib/annualEval.ts raterRoleForStep — "quality" step uses rater_role "quality_head".
 const STEP_TO_RATER_ROLE: Record<string, string> = {
-  head: "head", deputy: "deputy", quality: "quality_head", hr: "hr", director: "director",
+  self: "self", head: "head", deputy: "deputy", quality: "quality_head", hr: "hr", director: "director",
 };
+const RATER_SHORT: Record<string, string> = {
+  self: "ตนเอง", head: "หัวหน้า", deputy: "รอง ผอ.", quality_head: "คุณภาพ", hr: "HR", director: "ผอ.",
+};
+// เหตุผลบังคับเฉพาะข้อที่เต็ม 5 ที่ผู้ประเมินกรอกเอง ไม่ใช้กับช่อง "ตนเอง" (ตรงกับ functions/api/annual-eval/evaluations/[id].ts)
+const needsReason = (item: Item, score: number, role: string | null) =>
+  role !== "self" && item.max_score === 5 && [1, 2, 5].includes(score);
+const fmt = (n: number) => String(Math.round(n * 100) / 100);
 // Matches functions/api/annual-eval/evaluations/[id]/comments.ts SOURCE_STEP — which comment
 // fields belong to which workflow step, and their Thai labels.
 const STEP_COMMENT_SOURCES: Record<string, { source: string; label: string }[]> = {
-  head: [{ source: "head_strength", label: "จุดแข็ง" }, { source: "head_development", label: "สิ่งที่ต้องพัฒนา" }],
-  deputy: [{ source: "deputy_strength", label: "จุดแข็ง" }, { source: "deputy_development", label: "สิ่งที่ต้องพัฒนา" }],
-  director: [{ source: "director_comment", label: "ความคิดเห็น" }],
+  self: [{ source: "self_strength", label: "จุดแข็ง (ตนเอง)" }, { source: "self_development", label: "สิ่งที่ต้องพัฒนา (ตนเอง)" }],
+  head: [{ source: "head_strength", label: "จุดแข็ง (หัวหน้าแผนก)" }, { source: "head_development", label: "สิ่งที่ต้องพัฒนา (หัวหน้าแผนก)" }],
+  deputy: [{ source: "deputy_strength", label: "จุดแข็ง (รองผู้อำนวยการฝ่าย)" }, { source: "deputy_development", label: "สิ่งที่ต้องพัฒนา (รองผู้อำนวยการฝ่าย)" }],
+  director: [{ source: "director_comment", label: "ความคิดเห็น (ผู้อำนวยการ)" }],
   hr: [
     { source: "hr_comment", label: "ความเห็นเพิ่มเติมจาก HR" },
     { source: "next_year_kpi", label: "ตัวชี้วัดการปฏิบัติงานหลัก/ผลงานที่คาดหวังปีถัดไป" },
@@ -47,6 +59,11 @@ const STEP_COMMENT_SOURCES: Record<string, { source: string; label: string }[]> 
 const ALL_SOURCE_LABELS: Record<string, string> = Object.fromEntries(
   Object.values(STEP_COMMENT_SOURCES).flat().map(s => [s.source, s.label]),
 );
+
+const EMPTY_STATS: Stats = {
+  period_start: null, period_end: null, sick_leave_days: 0, personal_leave_days: 0, vacation_leave_days: 0, late_minutes: 0,
+  training_count: 0, hospital_activity_count: 0, committee_count: 0, warning_count: 0,
+};
 
 function CommentEditor({ label, initial, onSave }: {
   label: string; initial: string[]; onSave: (items: string[]) => Promise<void>;
@@ -94,7 +111,7 @@ function CommentEditor({ label, initial, onSave }: {
 
 function ScoreRing({ score, grade }: { score: number | null; grade: string | null }) {
   const r = 40, circ = 2 * Math.PI * r;
-  const pct = score != null ? Math.min(score / 20, 1) : 0;
+  const pct = score != null ? Math.min(score / 100, 1) : 0;
   const offset = circ * (1 - pct);
   return (
     <div style={{ position: "relative", width: 100, height: 100, flexShrink: 0 }}>
@@ -106,8 +123,8 @@ function ScoreRing({ score, grade }: { score: number | null; grade: string | nul
       </svg>
       <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column",
         alignItems: "center", justifyContent: "center" }}>
-        <div style={{ fontSize: 22, fontWeight: 900, color: "#fff", lineHeight: 1 }}>{score ?? "—"}</div>
-        <div style={{ fontSize: 9, color: "rgba(255,255,255,0.6)", marginTop: 1 }}>/20</div>
+        <div style={{ fontSize: 20, fontWeight: 900, color: "#fff", lineHeight: 1 }}>{score != null ? score.toFixed(2) : "—"}</div>
+        <div style={{ fontSize: 9, color: "rgba(255,255,255,0.6)", marginTop: 1 }}>/100</div>
         {grade && <div style={{ fontSize: 13, fontWeight: 800, color: "#fff", marginTop: 2 }}>{grade}</div>}
       </div>
     </div>
@@ -130,6 +147,9 @@ export default function AnnualEvalForm({ evalId, onClose, onSaved }: Props) {
   const [saving, setSaving] = useState(false);
 
   const [draft, setDraft] = useState<Record<number, { score: number; reason: string }>>({});
+  const draftStep = useRef<string | null>(null);
+  const [statsDirty, setStatsDirty] = useState(false);
+  const [autoScores, setAutoScores] = useState<AutoScore[]>([]);
   const [showReturn, setShowReturn] = useState(false);
   const [returnStep, setReturnStep] = useState("");
   const [returnReason, setReturnReason] = useState("");
@@ -141,11 +161,12 @@ export default function AnnualEvalForm({ evalId, onClose, onSaved }: Props) {
     setLoading(true); setError("");
     fetch(`/api/annual-eval/evaluations/${evalId}`).then(r => r.json())
       .then((d: { ok: boolean; error?: string; evaluation: EvalDetail; template: Template;
-        categories: Category[]; items: Item[]; scores: ScoreRow[]; stats: Stats | null; comments: Comment[];
+        categories: Category[]; items: Item[]; scores: ScoreRow[]; stats: Stats | null; comments: Comment[]; auto_scores: AutoScore[];
         current_step: string | null; can_act: boolean; can_manage: boolean }) => {
         if (!d.ok) { setError(d.error ?? "โหลดข้อมูลไม่สำเร็จ"); return; }
         setEv(d.evaluation); setTemplate(d.template); setCategories(d.categories);
-        setItems(d.items); setScores(d.scores); setStats(d.stats); setComments(d.comments ?? []);
+        setItems(d.items); setScores(d.scores); setAutoScores(d.auto_scores ?? []);
+        setStats(d.stats ?? EMPTY_STATS); setStatsDirty(false); setComments(d.comments ?? []);
         setCurrentStep(d.current_step); setCanAct(d.can_act); setCanManage(d.can_manage);
         const raterRole = d.current_step ? STEP_TO_RATER_ROLE[d.current_step] : null;
         if (raterRole) {
@@ -153,7 +174,10 @@ export default function AnnualEvalForm({ evalId, onClose, onSaved }: Props) {
           for (const s of d.scores) {
             if (s.rater_role === raterRole && s.score != null) pre[s.item_id] = { score: s.score, reason: s.reason ?? "" };
           }
-          setDraft(pre);
+          // บันทึกสถิติแล้วโหลดใหม่ในขั้นเดิม ต้องไม่ทำให้คะแนนที่กรอกค้างไว้หาย
+          const sameStep = draftStep.current === d.current_step;
+          draftStep.current = d.current_step;
+          setDraft(cur => sameStep ? { ...pre, ...cur } : pre);
         }
       })
       .finally(() => setLoading(false));
@@ -163,17 +187,22 @@ export default function AnnualEvalForm({ evalId, onClose, onSaved }: Props) {
   const workflowSteps = useMemo(() => template ? (JSON.parse(template.workflow_steps_json) as string[]) : [], [template]);
   const myRaterRole = currentStep ? STEP_TO_RATER_ROLE[currentStep] : null;
   const myCategories = useMemo(
-    () => categories.filter(c => myRaterRole && (JSON.parse(c.rater_roles_json) as string[]).includes(myRaterRole)),
-    [categories, myRaterRole],
+    () => !canAct || !myRaterRole ? [] : categories.filter(c => myRaterRole === "self"
+      ? c.self_score === 1 : (JSON.parse(c.rater_roles_json) as string[]).includes(myRaterRole)),
+    [categories, myRaterRole, canAct],
   );
+  const hasManualItems = items.some(i => !i.stat_metric && myCategories.some(c => c.id === i.category_id));
   const scoresByItemRater = useMemo(() => {
     const m = new Map<string, ScoreRow>();
     for (const s of scores) m.set(`${s.item_id}:${s.rater_role}`, s);
     return m;
   }, [scores]);
 
-  function setScore(itemId: number, score: number) {
-    setDraft(d => ({ ...d, [itemId]: { score, reason: [1, 2, 5].includes(score) ? (d[itemId]?.reason ?? "") : "" } }));
+  function setScore(item: Item, score: number) {
+    setDraft(d => ({ ...d, [item.id]: { score, reason: needsReason(item, score, myRaterRole) ? (d[item.id]?.reason ?? "") : "" } }));
+  }
+  function clearScore(itemId: number) {
+    setDraft(d => { const n = { ...d }; delete n[itemId]; return n; });
   }
   function setReason(itemId: number, reason: string) {
     setDraft(d => ({ ...d, [itemId]: { score: d[itemId]?.score ?? 0, reason } }));
@@ -181,16 +210,21 @@ export default function AnnualEvalForm({ evalId, onClose, onSaved }: Props) {
 
   async function submitScores(isDraft: boolean) {
     if (!ev) return;
-    const myItemIds = myCategories.flatMap(c => items.filter(i => i.category_id === c.id).map(i => i.id));
-    const itemScores = myItemIds.map(id => draft[id]).filter(Boolean).map((v, idx) => ({ item_id: myItemIds[idx], score: v.score, reason: v.reason || undefined }));
-    if (!isDraft) {
-      for (const id of myItemIds) {
-        if (!draft[id]) { setError("กรุณาให้คะแนนครบทุกหัวข้อก่อนส่ง"); return; }
-        if ([1, 2, 5].includes(draft[id].score) && !draft[id].reason.trim()) {
-          setError("กรุณาระบุเหตุผลเมื่อให้คะแนน 1, 2 หรือ 5"); return;
-        }
+    if (!isDraft && statsDirty) { setError("แก้สถิติแล้วยังไม่ได้บันทึก กรุณากด \"บันทึกสถิติ\" ก่อนส่งคะแนน"); return; }
+    // ข้อที่คิดจากสถิติ ระบบคำนวณให้ตอนส่ง ไม่ต้องกรอก
+    const mine = myCategories.flatMap(c => items.filter(i => i.category_id === c.id)).filter(i => !i.stat_metric);
+    for (const it of mine) {
+      const v = draft[it.id];
+      if (!v) { if (isDraft) continue; setError("กรุณาให้คะแนนครบทุกหัวข้อก่อนส่ง"); return; }
+      if (v.score < it.min_score || v.score > it.max_score) {
+        setError(`"${it.text}" ต้องได้คะแนน ${it.min_score}-${it.max_score}`); return;
+      }
+      if (!isDraft && needsReason(it, v.score, myRaterRole) && !v.reason.trim()) {
+        setError("กรุณาระบุเหตุผลเมื่อให้คะแนน 1, 2 หรือ 5"); return;
       }
     }
+    const itemScores = mine.filter(it => draft[it.id])
+      .map(it => ({ item_id: it.id, score: draft[it.id].score, reason: draft[it.id].reason || undefined }));
     setSaving(true); setError("");
     const r = await fetch(`/api/annual-eval/evaluations/${evalId}`, {
       method: "PUT", headers: { "Content-Type": "application/json" },
@@ -325,7 +359,7 @@ export default function AnnualEvalForm({ evalId, onClose, onSaved }: Props) {
             const c = done ? "#16a34a" : active ? "#0038C6" : "#94a3b8";
             const bg = done ? "#dcfce7" : active ? "#e8eeff" : "transparent";
             return (
-              <div key={step} style={{ display: "flex", alignItems: "center", flex: 1, minWidth: 0 }}>
+              <div key={step} style={{ display: "flex", alignItems: "center", flex: "1 0 auto" }}>
                 <div style={{ flex: 1, padding: "12px 8px", display: "flex", alignItems: "center", gap: 8,
                   borderBottom: `3px solid ${(done || active) ? c : "transparent"}` }}>
                   <div style={{ width: 24, height: 24, borderRadius: "50%", background: bg, border: `1.5px solid ${c}`,
@@ -353,6 +387,14 @@ export default function AnnualEvalForm({ evalId, onClose, onSaved }: Props) {
             </div>
           )}
 
+          {canAct && currentStep === "self" && (
+            <div style={{ background: "#f0fdfa", border: "1px solid #99f6e4", borderRadius: 8, padding: "10px 14px", fontSize: 13, color: "#0f766e" }}>
+              {myCategories.length > 0
+                ? "HR บันทึกผลประเมินตนเองจากแบบฟอร์มที่พนักงานกรอก คะแนนส่วนนี้ใช้ประกอบการพิจารณา ไม่นำมารวมคะแนน"
+                : "แบบฟอร์มระดับนี้ไม่มีช่องคะแนนตนเอง HR บันทึกเฉพาะความเห็นของผู้รับการประเมิน"}
+            </div>
+          )}
+
           {categories.map(cat => {
             const catItems = items.filter(i => i.category_id === cat.id);
             const raters = JSON.parse(cat.rater_roles_json) as string[];
@@ -362,21 +404,54 @@ export default function AnnualEvalForm({ evalId, onClose, onSaved }: Props) {
                 borderLeft: "4px solid #0038C6", padding: "16px 20px" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
                   <div style={{ width: 4, height: 16, borderRadius: 2, background: "#0038C6" }} />
-                  <span style={{ fontSize: 12, fontWeight: 700, color: "#0038C6", letterSpacing: "0.04em", textTransform: "uppercase" }}>
-                    {cat.name} · น้ำหนัก {cat.weight_points}
+                  <span style={{ fontSize: 12, fontWeight: 700, color: "#0038C6", letterSpacing: "0.04em", whiteSpace: "normal" }}>
+                    {cat.name} · เต็ม {cat.weight_points} คะแนน
                   </span>
                 </div>
                 {catItems.map(item => {
-                  const existingByRater = raters.map(role => scoresByItemRater.get(`${item.id}:${role}`)).filter(Boolean) as ScoreRow[];
+                  const existingByRater = ["self", ...raters].map(role => scoresByItemRater.get(`${item.id}:${role}`)).filter(Boolean) as ScoreRow[];
                   const myDraft = draft[item.id];
+                  const criteria = item.criteria_text && (
+                    <div style={{ fontSize: 11.5, color: "#64748b", whiteSpace: "pre-line", lineHeight: 1.5, marginTop: 3 }}>
+                      เกณฑ์: {item.criteria_text}
+                    </div>
+                  );
+                  if (isMyCategory && item.stat_metric) {
+                    const auto = autoScores.find(a => a.item_id === item.id);
+                    return (
+                      <div key={item.id} style={{ display: "flex", gap: 12, marginBottom: 10, padding: "10px 14px", borderRadius: 4,
+                        background: "#f5f3ff", border: "1px solid #ddd6fe" }}>
+                        <div style={{ flex: 1, fontSize: 13, color: "#1e293b" }}>
+                          {item.text}{criteria}
+                          {auto && <div style={{ fontSize: 12, color: "#6d28d9", marginTop: 4 }}>{auto.reason}</div>}
+                        </div>
+                        <div style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                          <div style={{ fontSize: 16, fontWeight: 800, color: "#6d28d9" }}>
+                            {auto?.score != null ? fmt(auto.score) : "—"}<span style={{ fontSize: 11.5, fontWeight: 600 }}>/{item.max_score}</span>
+                          </div>
+                          <div style={{ fontSize: 11, color: "#64748b" }}>{auto ? "คิดจากสถิติ" : "รอบันทึกสถิติ"}</div>
+                        </div>
+                      </div>
+                    );
+                  }
                   if (isMyCategory) {
                     return (
                       <div key={item.id} style={{ marginBottom: 10, padding: "10px 14px", borderRadius: 4,
                         background: "#fff", border: "1px solid #c4cfee" }}>
-                        <div style={{ fontSize: 13, color: "#1e293b", marginBottom: 8 }}>{item.text}</div>
+                        <div style={{ fontSize: 13, color: "#1e293b", marginBottom: 8 }}>{item.text}{criteria}</div>
+                        {item.allow_decimal ? (
+                          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                            <input type="number" inputMode="decimal" min={item.min_score} max={item.max_score} step="any"
+                              aria-label={item.text} value={myDraft?.score ?? ""} placeholder={`${item.min_score}-${item.max_score}`}
+                              onChange={e => e.target.value === "" ? clearScore(item.id) : setScore(item, Number(e.target.value))}
+                              style={{ width: 110, padding: "8px 10px", borderRadius: 6, border: "1.5px solid #0038C6",
+                                fontSize: 14, fontWeight: 700, fontFamily: "inherit", boxSizing: "border-box" }} />
+                            <span style={{ fontSize: 12.5, color: "#64748b" }}>เต็ม {item.max_score} คะแนน</span>
+                          </div>
+                        ) : (
                         <div style={{ display: "flex", gap: 6 }}>
-                          {[1, 2, 3, 4, 5].map(n => (
-                            <button key={n} onClick={() => setScore(item.id, n)}
+                          {Array.from({ length: item.max_score - item.min_score + 1 }, (_, i) => item.min_score + i).map(n => (
+                            <button key={n} onClick={() => setScore(item, n)} aria-pressed={myDraft?.score === n}
                               style={{ flex: 1, padding: "8px 0", borderRadius: 6, fontSize: 13, fontFamily: "inherit",
                                 border: myDraft?.score === n ? "none" : "1.5px solid #dce4f5",
                                 background: myDraft?.score === n ? "#0038C6" : "#fff",
@@ -386,7 +461,8 @@ export default function AnnualEvalForm({ evalId, onClose, onSaved }: Props) {
                             </button>
                           ))}
                         </div>
-                        {myDraft && [1, 2, 5].includes(myDraft.score) && (
+                        )}
+                        {myDraft && needsReason(item, myDraft.score, myRaterRole) && (
                           <input value={myDraft.reason} onChange={e => setReason(item.id, e.target.value)}
                             placeholder="ระบุเหตุผล…" style={{ width: "100%", marginTop: 8, padding: "7px 10px",
                               borderRadius: 4, border: "1.5px solid #fed7aa", fontSize: 12.5, fontFamily: "inherit",
@@ -400,8 +476,8 @@ export default function AnnualEvalForm({ evalId, onClose, onSaved }: Props) {
                       padding: "10px 14px", borderRadius: 4, background: "#f8fafc", border: "1px solid #e8eeff" }}>
                       <div style={{ flex: 1, fontSize: 13, color: "#64748b", lineHeight: 1.4 }}>{item.text}</div>
                       {existingByRater.length > 0 ? existingByRater.map(s => (
-                        <span key={s.rater_role} style={{ fontSize: 11, color: "#94a3b8", fontWeight: 700 }}>
-                          {s.score}/5
+                        <span key={s.rater_role} style={{ fontSize: 11, color: "#64748b", fontWeight: 700, whiteSpace: "nowrap" }}>
+                          {RATER_SHORT[s.rater_role] ?? s.rater_role} {s.score != null ? fmt(s.score) : "—"}/{item.max_score}
                         </span>
                       )) : <span style={{ fontSize: 13 }}>🔒</span>}
                     </div>
@@ -415,7 +491,12 @@ export default function AnnualEvalForm({ evalId, onClose, onSaved }: Props) {
             <div style={{ background: "#fff", border: "1px solid #dce4f5", borderRadius: 6,
               borderLeft: "4px solid #7c3aed", padding: "16px 20px" }}>
               <div style={{ fontSize: 12, fontWeight: 700, color: "#7c3aed", letterSpacing: "0.04em",
-                textTransform: "uppercase", marginBottom: 12 }}>สถิติการปฏิบัติงาน</div>
+                textTransform: "uppercase", marginBottom: 4 }}>สถิติการปฏิบัติงาน</div>
+              <div style={{ fontSize: 12, color: "#64748b", marginBottom: 12 }}>
+                {template.level_group === "4"
+                  ? "ระดับ 4: วันลา มาสาย และอบรม บันทึกเพื่อประกอบการพิจารณา ไม่นำมาคิดคะแนน"
+                  : "กด \"บันทึกสถิติ\" แล้วระบบจะคิดคะแนนหมวดกฎระเบียบให้ตามเกณฑ์ ถ้าไม่มีให้กรอก 0"}
+              </div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 10 }}>
                 {([
                   ["ลาป่วย (วัน)", "sick_leave_days"], ["ลากิจ (วัน)", "personal_leave_days"],
@@ -426,7 +507,7 @@ export default function AnnualEvalForm({ evalId, onClose, onSaved }: Props) {
                   <div key={key}>
                     <label style={{ fontSize: 11.5, color: "#64748b", display: "block", marginBottom: 4 }}>{label}</label>
                     <input type="number" min={0} value={stats[key] as number}
-                      onChange={e => setStats(s => s ? { ...s, [key]: Number(e.target.value) } : s)}
+                      onChange={e => { setStatsDirty(true); setStats(s => s ? { ...s, [key]: Number(e.target.value) } : s); }}
                       style={{ width: "100%", padding: "7px 10px", borderRadius: 4, border: "1.5px solid #dce4f5",
                         fontSize: 13, fontFamily: "inherit", outline: "none", boxSizing: "border-box" }} />
                   </div>
@@ -480,17 +561,17 @@ export default function AnnualEvalForm({ evalId, onClose, onSaved }: Props) {
           )}
 
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            {canAct && myCategories.length > 0 && (
+            {canAct && currentStep !== "summary" && (
               <>
-                <button onClick={() => submitScores(true)} disabled={saving}
+                {hasManualItems && <button onClick={() => submitScores(true)} disabled={saving}
                   style={{ flex: 1, minWidth: 100, padding: "11px 0", borderRadius: 4, border: "1.5px solid #c4cfee",
                     background: "#fff", color: "#475569", fontWeight: 600, cursor: "pointer", fontFamily: "inherit", fontSize: 13 }}>
                   บันทึกร่าง
-                </button>
+                </button>}
                 <button onClick={() => submitScores(false)} disabled={saving}
                   style={{ flex: 2, minWidth: 150, padding: "11px 0", borderRadius: 4, border: "none",
                     background: "#0038C6", color: "#fff", fontWeight: 700, cursor: "pointer", fontFamily: "inherit", fontSize: 13 }}>
-                  {saving ? "กำลังส่ง…" : "ส่งคะแนน"}
+                  {saving ? "กำลังส่ง…" : myCategories.length > 0 ? "ส่งคะแนน" : "ส่งไปขั้นถัดไป"}
                 </button>
               </>
             )}
@@ -536,7 +617,7 @@ export default function AnnualEvalForm({ evalId, onClose, onSaved }: Props) {
                 style={{ width: "100%", padding: "8px 10px", borderRadius: 6, border: "1.5px solid #fed7aa",
                   fontSize: 13, fontFamily: "inherit", marginBottom: 8 }}>
                 <option value="">-- เลือกขั้นตอน --</option>
-                {visibleSteps.slice(0, Math.max(curIdx, visibleSteps.length)).map(s => (
+                {visibleSteps.slice(0, curIdx).map(s => (
                   <option key={s} value={s}>{STEP_LABEL[s]}</option>
                 ))}
               </select>

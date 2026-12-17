@@ -33,16 +33,20 @@ export function stepForStatus(status: AnnualEvalStatus): AnnualEvalStep | null {
 // status) corresponds to rater_role "quality_head" (matches annual_eval_roles.role_key).
 // "summary" has no rater — it's a computed rollup, not a scored step.
 const STEP_TO_RATER_ROLE: Partial<Record<AnnualEvalStep, string>> = {
-  head: "head", deputy: "deputy", quality: "quality_head", hr: "hr", director: "director",
+  self: "self", head: "head", deputy: "deputy", quality: "quality_head", hr: "hr", director: "director",
 };
 
 export function raterRoleForStep(step: AnnualEvalStep): string | null {
   return STEP_TO_RATER_ROLE[step] ?? null;
 }
 
-export function levelGroupForJobLevel(jobLevel: number): "1" | "2-3" | "4" | null {
-  if (jobLevel === 1) return "1";
-  if (jobLevel === 2 || jobLevel === 3) return "2-3";
+export const LEVEL_GROUPS = ["1-2", "3", "4"] as const;
+export type LevelGroup = typeof LEVEL_GROUPS[number];
+
+// ระดับ 1-2 = พนักงานปฏิบัติงาน + วิชาชีพที่มีใบประกอบ, 3 = หัวหน้าแผนก, 4 = รอง ผอ.ฝ่าย
+export function levelGroupForJobLevel(jobLevel: number): LevelGroup | null {
+  if (jobLevel === 1 || jobLevel === 2) return "1-2";
+  if (jobLevel === 3) return "3";
   if (jobLevel === 4) return "4";
   return null;
 }
@@ -59,16 +63,20 @@ export function firstStep(steps: AnnualEvalStep[]): AnnualEvalStep {
   return steps[0];
 }
 
+// เกรดจากคะแนนรวมเต็ม 100 (FM-HR-01-28 เวอร์ชัน 100 คะแนน) — ใช้ค่าที่ตัดทศนิยม 2 ตำแหน่งแล้ว
 const GRADE_BANDS: { min: number; grade: string }[] = [
-  { min: 20, grade: "A" }, { min: 18, grade: "B+" }, { min: 16, grade: "B" },
-  { min: 14, grade: "C+" }, { min: 12, grade: "C" }, { min: -Infinity, grade: "D" },
+  { min: 90, grade: "A" }, { min: 85, grade: "B+" }, { min: 80, grade: "B" },
+  { min: 70, grade: "C+" }, { min: 60, grade: "C" },
 ];
 
-// Grade from the final weighted score (out of 20). No rounding — banded on the raw value,
-// per spec ("ห้ามใช้การปัดเศษเพื่อเปลี่ยนเกรด").
-export function gradeFromScore(score20: number): string {
-  for (const b of GRADE_BANDS) if (score20 >= b.min) return b.grade;
-  return "D";
+export function gradeFromScore(score100: number): string {
+  return GRADE_BANDS.find(b => score100 >= b.min)?.grade ?? "F";
+}
+
+// ตัดทศนิยม 2 ตำแหน่ง ไม่ปัดขึ้น (59.996 → 59.99) ; บวก 1e-6 กันเศษ floating point
+// ที่ทำให้ 60 พอดีกลายเป็น 59.999999999 แล้วถูกตัดเหลือ 59.99
+export function truncate2(n: number): number {
+  return Math.floor(n * 100 + 1e-6) / 100;
 }
 
 export interface NotifyTarget { target_user_id?: number; target_role?: string; }
@@ -100,7 +108,8 @@ export async function resolveStepNotifyTargets(
     const row = await db.prepare("SELECT user_id FROM annual_eval_roles WHERE role_key = ?").bind(roleKey).first<{ user_id: number | null }>();
     return row?.user_id ? [{ target_user_id: row.user_id }] : [];
   }
-  if (step === "hr" || step === "summary") {
+  // ขั้น "ตนเอง": พนักงานไม่มีบัญชีในระบบ HR จึงเป็นผู้บันทึกจากแบบฟอร์มกระดาษแทน
+  if (step === "self" || step === "hr" || step === "summary") {
     return [{ target_role: "hr" }];
   }
   return [];
@@ -123,7 +132,7 @@ export async function canActOnStep(
     const divIds = [user.scope_division_id, user.scope_division_id_2, user.scope_division_id_3].filter(Boolean);
     return divIds.includes(divisionId);
   }
-  if (step === "hr") return hasRole(user, "hr", "deputyHR");
+  if (step === "self" || step === "hr") return hasRole(user, "hr", "deputyHR");
   if (step === "quality" || step === "director") {
     const roleKey = step === "quality" ? "quality_head" : "director";
     const row = await db.prepare("SELECT user_id FROM annual_eval_roles WHERE role_key = ?").bind(roleKey).first<{ user_id: number | null }>();
@@ -132,87 +141,82 @@ export async function canActOnStep(
   return false;
 }
 
-interface CategoryForScoring {
-  id: number; weight_points: number; rater_roles: string[]; item_ids: number[];
+export interface ItemForScoring {
+  id: number; min_score: number; max_score: number; allow_decimal: number; stat_metric: ItemStatMetric | null;
+}
+export interface CategoryForScoring {
+  id: number; weight_points: number; rater_roles: string[]; self_score: number; items: ItemForScoring[];
 }
 
-// Load the template's categories with their item ids and parsed rater_roles, for scoring.
+// Load the template's categories with their items and parsed rater_roles, for scoring.
 export async function loadTemplateCategoriesForScoring(db: D1Database, templateId: number): Promise<CategoryForScoring[]> {
   const cats = await db.prepare(
-    "SELECT id, weight_points, rater_roles_json FROM annual_eval_categories WHERE template_id = ?"
-  ).bind(templateId).all<{ id: number; weight_points: number; rater_roles_json: string }>();
+    "SELECT id, weight_points, rater_roles_json, self_score FROM annual_eval_categories WHERE template_id = ?"
+  ).bind(templateId).all<{ id: number; weight_points: number; rater_roles_json: string; self_score: number }>();
   const items = await db.prepare(`
-    SELECT i.id, i.category_id FROM annual_eval_items i
+    SELECT i.id, i.category_id, i.min_score, i.max_score, i.allow_decimal, i.stat_metric FROM annual_eval_items i
     JOIN annual_eval_categories c ON c.id = i.category_id
     WHERE c.template_id = ?
-  `).bind(templateId).all<{ id: number; category_id: number }>();
-
-  const itemsByCategory = new Map<number, number[]>();
-  for (const it of items.results ?? []) {
-    if (!itemsByCategory.has(it.category_id)) itemsByCategory.set(it.category_id, []);
-    itemsByCategory.get(it.category_id)!.push(it.id);
-  }
+  `).bind(templateId).all<ItemForScoring & { category_id: number }>();
 
   return (cats.results ?? []).map(c => ({
-    id: c.id, weight_points: c.weight_points,
+    id: c.id, weight_points: c.weight_points, self_score: c.self_score,
     rater_roles: JSON.parse(c.rater_roles_json) as string[],
-    item_ids: itemsByCategory.get(c.id) ?? [],
+    items: (items.results ?? []).filter(i => i.category_id === c.id),
   }));
 }
 
-export interface FinalScoreResult {
-  total_raw_score: number; total_weighted_score: number; total_percent: number; grade: string;
-  category_breakdown: { category_id: number; raw_by_rater: Record<string, number>; category_raw: number; category_weighted: number }[];
+// หมวดที่ผู้ประเมินบทบาทนี้ต้องให้คะแนน ("ตนเอง" ไม่อยู่ใน rater_roles เพราะไม่นำมารวมคะแนน)
+export function categoriesForRater(categories: CategoryForScoring[], raterRole: string): CategoryForScoring[] {
+  return categories.filter(c => raterRole === "self" ? c.self_score === 1 : c.rater_roles.includes(raterRole));
 }
 
-// Official final score — matches the original FM-HR-01-28 spreadsheet's exact formula:
-// per category, average the RAW item-score sums of each assigned rater (no per-item
-// normalization), then categoryWeighted = (categoryRaw * weight_points) / 100. The template's
-// item counts are chosen so these sum to exactly 20 across all categories (verified against
-// the source spreadsheet's actual cell formulas, not just its cached values).
+export interface CategoryScoreInput { id: number; weight_points: number; rater_roles: string[]; items: { id: number; max_score: number }[]; }
+export interface FinalScoreResult {
+  total_raw_score: number; total_raw_max: number; total_weighted_score: number; total_percent: number; grade: string;
+  category_breakdown: {
+    category_id: number; raw_by_rater: Record<string, number>; category_raw: number; category_raw_max: number; category_weighted: number;
+  }[];
+}
+
+// สูตรตาม FM-HR-01-28 (100 คะแนน):
+//   คะแนนหมวด = (คะแนนดิบเฉลี่ยของผู้ประเมินในหมวด ÷ คะแนนดิบเต็มของหมวด) × คะแนนเต็มของหมวด
+//   คะแนนรวม = ผลรวมทุกหมวด ตัดทศนิยม 2 ตำแหน่ง แล้วใช้ค่านี้ตัดเกรด
+export function scoreCategories(categories: CategoryScoreInput[], scoreOf: (itemId: number, role: string) => number): FinalScoreResult {
+  let totalRaw = 0, totalMax = 0, total = 0;
+  const breakdown: FinalScoreResult["category_breakdown"] = [];
+  for (const cat of categories) {
+    const rawByRater: Record<string, number> = {};
+    for (const role of cat.rater_roles) rawByRater[role] = cat.items.reduce((s, it) => s + scoreOf(it.id, role), 0);
+    const raterValues = Object.values(rawByRater);
+    const raw = raterValues.length > 0 ? raterValues.reduce((a, b) => a + b, 0) / raterValues.length : 0;
+    const rawMax = cat.items.reduce((s, it) => s + it.max_score, 0);
+    const weighted = rawMax > 0 ? (raw / rawMax) * cat.weight_points : 0;
+    totalRaw += raw; totalMax += rawMax; total += weighted;
+    breakdown.push({ category_id: cat.id, raw_by_rater: rawByRater, category_raw: raw, category_raw_max: rawMax, category_weighted: weighted });
+  }
+  const total_weighted_score = truncate2(total);
+  return {
+    total_raw_score: truncate2(totalRaw), total_raw_max: totalMax,
+    total_weighted_score, total_percent: total_weighted_score, // เต็ม 100 อยู่แล้ว
+    grade: gradeFromScore(total_weighted_score), category_breakdown: breakdown,
+  };
+}
+
 export async function computeFinalScore(db: D1Database, evaluationId: number, templateId: number): Promise<FinalScoreResult> {
   const categories = await loadTemplateCategoriesForScoring(db, templateId);
   const scoreRows = await db.prepare(
-    "SELECT item_id, rater_role, score FROM annual_eval_item_scores WHERE annual_evaluation_id = ? AND rater_role != 'self'"
+    "SELECT item_id, rater_role, score FROM annual_eval_item_scores WHERE annual_evaluation_id = ? AND rater_role != 'self' AND submitted_at IS NOT NULL"
   ).bind(evaluationId).all<{ item_id: number; rater_role: string; score: number | null }>();
-
-  const scoreByItemRater = new Map<string, number>();
-  for (const r of scoreRows.results ?? []) {
-    if (r.score != null) scoreByItemRater.set(`${r.item_id}:${r.rater_role}`, r.score);
-  }
-
-  let totalRaw = 0;
-  let totalWeighted = 0;
-  const breakdown: FinalScoreResult["category_breakdown"] = [];
-
-  for (const cat of categories) {
-    const rawByRater: Record<string, number> = {};
-    for (const role of cat.rater_roles) {
-      let sum = 0;
-      for (const itemId of cat.item_ids) sum += scoreByItemRater.get(`${itemId}:${role}`) ?? 0;
-      rawByRater[role] = sum;
-    }
-    const raterValues = Object.values(rawByRater);
-    const categoryRaw = raterValues.length > 0 ? raterValues.reduce((a, b) => a + b, 0) / raterValues.length : 0;
-    const categoryWeighted = (categoryRaw * cat.weight_points) / 100;
-    totalRaw += categoryRaw;
-    totalWeighted += categoryWeighted;
-    breakdown.push({ category_id: cat.id, raw_by_rater: rawByRater, category_raw: categoryRaw, category_weighted: categoryWeighted });
-  }
-
-  const total_weighted_score = Math.round(totalWeighted * 100) / 100;
-  return {
-    total_raw_score: Math.round(totalRaw * 100) / 100,
-    total_weighted_score,
-    total_percent: Math.round((total_weighted_score / 20) * 100 * 100) / 100,
-    grade: gradeFromScore(total_weighted_score),
-    category_breakdown: breakdown,
-  };
+  const scores = new Map((scoreRows.results ?? []).map(r => [`${r.item_id}:${r.rater_role}`, r.score ?? 0]));
+  return scoreCategories(categories, (itemId, role) => scores.get(`${itemId}:${role}`) ?? 0);
 }
 
 export type ScoreBandMetric =
   | "sick_leave" | "personal_leave" | "vacation_leave" | "late_minutes"
-  | "training_count" | "hospital_activity" | "committee";
+  | "training_count" | "hospital_activity" | "committee" | "warning";
+// "leave" = ค่าเฉลี่ยของลาป่วย ลากิจ ลาพักผ่อน
+export type ItemStatMetric = "warning" | "leave" | "late_minutes" | "training_count" | "hospital_activity" | "committee";
 
 export interface ScoreBand { min_value: number | null; max_value: number | null; score: number; }
 
@@ -230,4 +234,42 @@ export function scoreForMetricValue(
   if (scoped) return scoped.score;
   const universal = candidates.find(b => b.level_group == null);
   return universal ? universal.score : null;
+}
+
+export interface StatValues {
+  sick_leave_days: number; personal_leave_days: number; vacation_leave_days: number; late_minutes: number;
+  training_count: number; hospital_activity_count: number; committee_count: number; warning_count: number;
+}
+const METRIC_FIELD: Record<ScoreBandMetric, keyof StatValues> = {
+  sick_leave: "sick_leave_days", personal_leave: "personal_leave_days", vacation_leave: "vacation_leave_days",
+  late_minutes: "late_minutes", training_count: "training_count",
+  hospital_activity: "hospital_activity_count", committee: "committee_count", warning: "warning_count",
+};
+export const SCORE_BAND_METRICS = Object.keys(METRIC_FIELD) as ScoreBandMetric[];
+
+// แปลงสถิติเป็นคะแนนทุกรายการตามเกณฑ์ในตาราง annual_eval_score_bands
+export async function scoresFromStats(
+  db: D1Database, stats: StatValues, levelGroup: string | null,
+): Promise<Record<ScoreBandMetric | "leave", number | null>> {
+  const bands = (await db.prepare("SELECT metric, level_group, min_value, max_value, score FROM annual_eval_score_bands")
+    .all<ScoreBand & { metric: string; level_group: string | null }>()).results ?? [];
+  const out = {} as Record<ScoreBandMetric | "leave", number | null>;
+  for (const m of SCORE_BAND_METRICS) {
+    out[m] = scoreForMetricValue(bands.filter(b => b.metric === m), Number(stats[METRIC_FIELD[m]] ?? 0), levelGroup);
+  }
+  const leave = [out.sick_leave, out.personal_leave, out.vacation_leave];
+  out.leave = leave.some(v => v === null) ? null : (leave as number[]).reduce((a, b) => a + b, 0) / 3;
+  return out;
+}
+
+// เหตุผลอ้างอิงตัวเลขจริง แนบไปกับข้อที่ระบบคิดคะแนนให้
+export function statReason(metric: ItemStatMetric, s: StatValues): string {
+  switch (metric) {
+    case "warning": return `ใบเตือน ${s.warning_count} ใบ`;
+    case "leave": return `ลาป่วย ${s.sick_leave_days} วัน ลากิจ ${s.personal_leave_days} วัน ลาพักผ่อน ${s.vacation_leave_days} วัน`;
+    case "late_minutes": return `มาสาย ${s.late_minutes} นาที`;
+    case "training_count": return `อบรม ${s.training_count} หลักสูตร`;
+    case "hospital_activity": return `กิจกรรมโรงพยาบาล ${s.hospital_activity_count} กิจกรรม`;
+    case "committee": return `คณะกรรมการ ${s.committee_count} คณะ`;
+  }
 }

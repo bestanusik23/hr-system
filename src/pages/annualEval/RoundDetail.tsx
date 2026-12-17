@@ -16,6 +16,7 @@ interface Props { roundId: number; onBack: () => void; }
 
 export const EVAL_STATUS_META: Record<string, { label: string; bg: string; color: string }> = {
   not_started: { label: "ยังไม่เริ่มประเมิน", bg: "#f1f5f9", color: "#94a3b8" },
+  pending_self: { label: "รอผลประเมินตนเอง (HR บันทึก)", bg: "#ccfbf1", color: "#0f766e" },
   pending_head: { label: "รอหัวหน้าแผนกประเมิน", bg: "#fff3cd", color: "#b45309" },
   pending_deputy: { label: "รอรองผู้อำนวยการฝ่ายประเมิน", bg: "#fed7aa", color: "#c2410c" },
   pending_quality: { label: "รอส่วนงานคุณภาพประเมิน", bg: "#ede9fe", color: "#7c3aed" },
@@ -36,7 +37,7 @@ const ROUND_STATUS_META: Record<string, { label: string; bg: string; color: stri
 
 // No cron in this app — due-soon/overdue is computed live whenever this screen loads,
 // against the round's end_date, rather than pushed on a schedule.
-const ACTIVE_STATUSES = new Set(["pending_head", "pending_deputy", "pending_quality", "pending_hr", "pending_director", "pending_summary"]);
+const ACTIVE_STATUSES = new Set(["pending_self", "pending_head", "pending_deputy", "pending_quality", "pending_hr", "pending_director", "pending_summary"]);
 function daysUntil(dateStr: string): number {
   const end = new Date(dateStr + "T23:59:59");
   return Math.ceil((end.getTime() - Date.now()) / 86400000);
@@ -193,7 +194,7 @@ export default function RoundDetail({ roundId, onBack }: Props) {
                 {ev.status === "completed" && ev.total_weighted_score != null && (
                   <span style={{ background: "#dcfce7", color: "#16a34a", borderRadius: 20,
                     padding: "4px 12px", fontSize: 12.5, fontWeight: 700, whiteSpace: "nowrap" }}>
-                    {ev.total_weighted_score} · {ev.grade}
+                    {ev.total_weighted_score.toFixed(2)}/100 · {ev.grade}
                   </span>
                 )}
                 <span style={{ background: sm.bg, color: sm.color, borderRadius: 20,

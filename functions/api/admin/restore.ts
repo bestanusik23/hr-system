@@ -14,6 +14,7 @@ const RESTORE_ORDER = [
   "training_attendees", "notifications", "activity_log",
   "evaluation_scores", "evaluation_approvals", "transfer_approvals",
   "training_surveys", "training_certificates", "training_photos",
+  "employee_late_monthly", "employee_committees", "employee_warnings", "employee_skill_scores",
 ];
 
 const CHUNK_SIZE = 50;

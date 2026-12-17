@@ -1,6 +1,6 @@
 import type { Env } from "../../../../lib/types";
 import { getTokenFromCookie, getSessionUser, hasRole } from "../../../../lib/auth";
-import { scoreForMetricValue, type ScoreBandMetric } from "../../../../lib/annualEval";
+import { scoresFromStats } from "../../../../lib/annualEval";
 
 interface StatsRow {
   id: number; annual_evaluation_id: number; period_start: string | null; period_end: string | null;
@@ -8,39 +8,17 @@ interface StatsRow {
   training_count: number; hospital_activity_count: number; committee_count: number; warning_count: number;
   source: string; updated_by: string | null; updated_at: string;
 }
-interface BandRow { metric: string; level_group: string | null; min_value: number | null; max_value: number | null; score: number; }
-
-const METRIC_FIELD: Record<ScoreBandMetric, keyof StatsRow> = {
-  sick_leave: "sick_leave_days", personal_leave: "personal_leave_days", vacation_leave: "vacation_leave_days",
-  late_minutes: "late_minutes", training_count: "training_count",
-  hospital_activity: "hospital_activity_count", committee: "committee_count",
-};
-
-async function suggestScores(db: D1Database, stats: StatsRow, levelGroup: string) {
-  const bands = await db.prepare("SELECT metric, level_group, min_value, max_value, score FROM annual_eval_score_bands").all<BandRow>();
-  const byMetric = new Map<string, BandRow[]>();
-  for (const b of bands.results ?? []) {
-    if (!byMetric.has(b.metric)) byMetric.set(b.metric, []);
-    byMetric.get(b.metric)!.push(b);
-  }
-  const suggestions: Record<string, number | null> = {};
-  for (const metric of Object.keys(METRIC_FIELD) as ScoreBandMetric[]) {
-    const value = Number(stats[METRIC_FIELD[metric]] ?? 0);
-    suggestions[metric] = scoreForMetricValue(byMetric.get(metric) ?? [], value, levelGroup);
-  }
-  return suggestions;
-}
-
 // GET /api/annual-eval/evaluations/:id/stats — current stats + suggested scores from the
-// admin-configured bands (suggestions only — HR still enters the actual item scores by hand
-// in the "กฎระเบียบ" category; this just gives them a starting point per the original form).
+// admin-configured bands. Items with a stat_metric take these scores automatically when HR submits.
 export const onRequestGet: PagesFunction<Env> = async (ctx) => {
   const user = await getSessionUser(ctx.env.HR_DB, getTokenFromCookie(ctx.request));
   if (!user) return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
 
   const id = Number(ctx.params.id);
   const db = ctx.env.HR_DB;
-  const ev = await db.prepare("SELECT id, snap_job_level FROM annual_evaluations WHERE id = ?").bind(id).first<{ id: number; snap_job_level: number }>();
+  const ev = await db.prepare(`
+    SELECT ae.id, t.level_group FROM annual_evaluations ae JOIN annual_eval_templates t ON t.id = ae.template_id WHERE ae.id = ?
+  `).bind(id).first<{ id: number; level_group: string }>();
   if (!ev) return Response.json({ ok: false, error: "ไม่พบใบประเมินนี้" }, { status: 404 });
 
   let stats = await db.prepare("SELECT * FROM annual_eval_stats WHERE annual_evaluation_id = ?").bind(id).first<StatsRow>();
@@ -53,8 +31,7 @@ export const onRequestGet: PagesFunction<Env> = async (ctx) => {
     };
   }
 
-  const levelGroup = ev.snap_job_level === 1 ? "1" : ev.snap_job_level === 4 ? "4" : "2-3";
-  const suggested_scores = await suggestScores(db, stats, levelGroup);
+  const suggested_scores = await scoresFromStats(db, stats, ev.level_group);
 
   return Response.json({ ok: true, stats, suggested_scores });
 };
@@ -67,13 +44,18 @@ export const onRequestPut: PagesFunction<Env> = async (ctx) => {
 
   const id = Number(ctx.params.id);
   const db = ctx.env.HR_DB;
-  const ev = await db.prepare("SELECT id FROM annual_evaluations WHERE id = ?").bind(id).first();
+  const ev = await db.prepare("SELECT id, status, hr_submitted_at FROM annual_evaluations WHERE id = ?")
+    .bind(id).first<{ id: number; status: string; hr_submitted_at: string | null }>();
   if (!ev) return Response.json({ ok: false, error: "ไม่พบใบประเมินนี้" }, { status: 404 });
+  // คะแนนคิดจากสถิติตอน HR ส่งคะแนน ถ้าแก้ทีหลังตัวเลขกับคะแนนในใบพิมพ์จะไม่ตรงกัน
+  if (ev.hr_submitted_at || ev.status === "cancelled") {
+    return Response.json({ ok: false, error: "ใบประเมินนี้ส่งคะแนนขั้น HR แล้วหรือถูกยกเลิก หากต้องแก้สถิติให้ส่งกลับขั้น HR ก่อน" }, { status: 400 });
+  }
 
   const body = await ctx.request.json().catch(() => null) as Partial<StatsRow> | null;
   if (!body) return Response.json({ ok: false, error: "Invalid body" }, { status: 400 });
 
-  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
   await db.prepare(`
     INSERT INTO annual_eval_stats (
       annual_evaluation_id, period_start, period_end, sick_leave_days, personal_leave_days,

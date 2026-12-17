@@ -3,6 +3,7 @@ import { getTokenFromCookie, getSessionUser, hasRole } from "../../../../lib/aut
 import { canActOnStep, type AnnualEvalStep } from "../../../../lib/annualEval";
 
 const VALID_SOURCES = [
+  "self_strength", "self_development",
   "head_strength", "head_development", "deputy_strength", "deputy_development",
   "director_comment", "hr_comment", "next_year_kpi", "dev_plan", "training_recommend",
 ] as const;
@@ -11,6 +12,7 @@ type Source = typeof VALID_SOURCES[number];
 // Which workflow step is allowed to write each comment source (hr/deputyHR/admin can always
 // override — matches their broad edit rights elsewhere in the workflow).
 const SOURCE_STEP: Record<Source, AnnualEvalStep> = {
+  self_strength: "self", self_development: "self",
   head_strength: "head", head_development: "head",
   deputy_strength: "deputy", deputy_development: "deputy",
   director_comment: "director",

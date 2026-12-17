@@ -1,10 +1,6 @@
 import type { Env } from "../../lib/types";
 import { getTokenFromCookie, getSessionUser, hasRole } from "../../lib/auth";
-
-const VALID_METRICS = [
-  "sick_leave", "personal_leave", "vacation_leave", "late_minutes",
-  "training_count", "hospital_activity", "committee",
-];
+import { LEVEL_GROUPS, SCORE_BAND_METRICS } from "../../lib/annualEval";
 
 // GET /api/annual-eval/score-bands — all threshold bands, grouped by metric (admin config
 // screen). Not hardcoded in the frontend — this is the whole point of the table.
@@ -30,8 +26,11 @@ export const onRequestPut: PagesFunction<Env> = async (ctx) => {
     metric?: string; level_group?: string | null;
     bands?: { min_value: number | null; max_value: number | null; score: number; sort_order: number }[];
   } | null;
-  if (!body?.metric || !VALID_METRICS.includes(body.metric)) {
+  if (!body?.metric || !(SCORE_BAND_METRICS as string[]).includes(body.metric)) {
     return Response.json({ ok: false, error: "metric ไม่ถูกต้อง" }, { status: 400 });
+  }
+  if (body.level_group != null && !(LEVEL_GROUPS as readonly string[]).includes(body.level_group)) {
+    return Response.json({ ok: false, error: "level_group ไม่ถูกต้อง" }, { status: 400 });
   }
   if (!Array.isArray(body.bands) || body.bands.length === 0) {
     return Response.json({ ok: false, error: "กรุณาระบุเกณฑ์อย่างน้อย 1 ช่วง" }, { status: 400 });

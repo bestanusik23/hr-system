@@ -2,7 +2,8 @@ import type { Env } from "../../../lib/types";
 import { getTokenFromCookie, getSessionUser, hasRole } from "../../../lib/auth";
 import {
   stepForStatus, statusForStep, nextStep, canActOnStep, resolveStepNotifyTargets, raterRoleForStep,
-  loadTemplateCategoriesForScoring, computeFinalScore, type AnnualEvalStep,
+  loadTemplateCategoriesForScoring, categoriesForRater, computeFinalScore, scoresFromStats, statReason,
+  type AnnualEvalStep, type ItemForScoring, type StatValues,
 } from "../../../lib/annualEval";
 
 interface EvalRow {
@@ -26,6 +27,13 @@ async function loadEval(db: D1Database, id: number): Promise<EvalRow | null> {
   `).bind(id).first<EvalRow>();
 }
 
+// คะแนนของข้อที่คิดจากสถิติ (ใบเตือน ลา สาย อบรม กิจกรรม กรรมการ)
+async function autoScores(db: D1Database, items: ItemForScoring[], stats: StatValues, levelGroup: string | null) {
+  const byMetric = await scoresFromStats(db, stats, levelGroup);
+  return items.filter(i => i.stat_metric)
+    .map(i => ({ item_id: i.id, score: byMetric[i.stat_metric!], reason: statReason(i.stat_metric!, stats) }));
+}
+
 // GET /api/annual-eval/evaluations/:id — full detail: template/categories/items, all
 // submitted item scores (raters only see scores from steps that already happened —
 // enforced by only ever writing submitted_at once a step is done), stats, comments, history.
@@ -38,26 +46,30 @@ export const onRequestGet: PagesFunction<Env> = async (ctx) => {
   const ev = await loadEval(db, id);
   if (!ev) return Response.json({ ok: false, error: "ไม่พบใบประเมินนี้" }, { status: 404 });
 
+  const currentStep = stepForStatus(ev.status as Parameters<typeof stepForStatus>[0]);
+  const canAct = currentStep ? await canActOnStep(db, user, currentStep, ev.department_id, ev.division_id) : false;
+  const canManage = hasRole(user, "hr", "deputyHR", "admin");
+  const myRole = canAct && currentStep ? raterRoleForStep(currentStep) : null;
+
   const [template, categories, items, scores, stats, comments, history] = await Promise.all([
-    db.prepare("SELECT * FROM annual_eval_templates WHERE id = ?").bind(ev.template_id).first(),
+    db.prepare("SELECT * FROM annual_eval_templates WHERE id = ?").bind(ev.template_id).first<{ level_group: string }>(),
     db.prepare("SELECT * FROM annual_eval_categories WHERE template_id = ? ORDER BY sort_order").bind(ev.template_id).all(),
     db.prepare(`SELECT i.* FROM annual_eval_items i JOIN annual_eval_categories c ON c.id = i.category_id
-                WHERE c.template_id = ? ORDER BY i.category_id, i.sort_order`).bind(ev.template_id).all(),
-    db.prepare("SELECT * FROM annual_eval_item_scores WHERE annual_evaluation_id = ? AND submitted_at IS NOT NULL")
-      .bind(id).all(),
-    db.prepare("SELECT * FROM annual_eval_stats WHERE annual_evaluation_id = ?").bind(id).first(),
+                WHERE c.template_id = ? ORDER BY i.category_id, i.sort_order`).bind(ev.template_id).all<ItemForScoring>(),
+    // ฉบับร่างเห็นเฉพาะผู้ที่ถึงคิวให้คะแนนขั้นนั้น
+    db.prepare("SELECT * FROM annual_eval_item_scores WHERE annual_evaluation_id = ? AND (submitted_at IS NOT NULL OR rater_role = ?)")
+      .bind(id, myRole ?? "").all(),
+    db.prepare("SELECT * FROM annual_eval_stats WHERE annual_evaluation_id = ?").bind(id).first<StatValues>(),
     db.prepare("SELECT * FROM annual_eval_comments WHERE annual_evaluation_id = ? ORDER BY source, item_order").bind(id).all(),
     db.prepare("SELECT * FROM annual_eval_score_history WHERE annual_evaluation_id = ? ORDER BY changed_at DESC").bind(id).all(),
   ]);
 
-  const currentStep = stepForStatus(ev.status as Parameters<typeof stepForStatus>[0]);
-  const canAct = currentStep ? await canActOnStep(db, user, currentStep, ev.department_id, ev.division_id) : false;
-  const canManage = hasRole(user, "hr", "deputyHR", "admin");
+  const auto_scores = myRole === "hr" && stats ? await autoScores(db, items.results ?? [], stats, template?.level_group ?? null) : [];
 
   return Response.json({
     ok: true, evaluation: ev, template, categories: categories.results, items: items.results,
     scores: scores.results, stats, comments: comments.results, history: history.results,
-    current_step: currentStep, can_act: canAct, can_manage: canManage,
+    auto_scores, current_step: currentStep, can_act: canAct, can_manage: canManage,
   });
 };
 
@@ -93,27 +105,45 @@ async function handleSubmitScores(
 
   const raterRole = raterRoleForStep(step);
   if (!raterRole) return Response.json({ ok: false, error: "ขั้นตอนนี้ไม่มีผู้ประเมิน" }, { status: 400 });
-  const itemScores = body.item_scores as { item_id: number; score: number; reason?: string }[] | undefined;
+  const sent = (Array.isArray(body.item_scores) ? body.item_scores : []) as { item_id: number; score: number; reason?: string }[];
   const isDraft = body.draft === true;
-  if (!Array.isArray(itemScores) || itemScores.length === 0) {
-    return Response.json({ ok: false, error: "กรุณาระบุคะแนนอย่างน้อย 1 หัวข้อ" }, { status: 400 });
-  }
 
   // Validate every submitted item belongs to a category this rater is actually responsible for.
   const categories = await loadTemplateCategoriesForScoring(db, ev.template_id);
-  const myCategories = categories.filter(c => c.rater_roles.includes(raterRole));
-  const myItemIds = new Set(myCategories.flatMap(c => c.item_ids));
-  for (const s of itemScores) {
-    if (!myItemIds.has(s.item_id)) {
-      return Response.json({ ok: false, error: `หัวข้อ #${s.item_id} ไม่ได้อยู่ในความรับผิดชอบของขั้นตอนนี้` }, { status: 400 });
+  const myItems = new Map(categoriesForRater(categories, raterRole).flatMap(c => c.items).map(i => [i.id, i]));
+  const bad = (error: string) => Response.json({ ok: false, error }, { status: 400 });
+  const itemScores: typeof sent = [];
+  for (const s of sent) {
+    const item = myItems.get(s.item_id);
+    if (!item) return bad(`หัวข้อ #${s.item_id} ไม่ได้อยู่ในความรับผิดชอบของขั้นตอนนี้`);
+    if (item.stat_metric && raterRole === "hr") continue; // คิดจากสถิติด้านล่าง ไม่รับค่าที่ส่งมา
+    if (typeof s.score !== "number" || !Number.isFinite(s.score) || s.score < item.min_score || s.score > item.max_score
+        || (!item.allow_decimal && !Number.isInteger(s.score))) {
+      return bad(`คะแนนต้องเป็น${item.allow_decimal ? "ตัวเลข" : "จำนวนเต็ม"} ${item.min_score}-${item.max_score}`);
     }
-    if (typeof s.score !== "number" || s.score < 0 || s.score > 5 || !Number.isInteger(s.score)) {
-      return Response.json({ ok: false, error: "คะแนนต้องเป็นจำนวนเต็ม 0-5" }, { status: 400 });
+    // กฎบังคับเหตุผลใช้เฉพาะข้อที่เต็ม 5 และไม่ใช้กับช่อง "ตนเอง" (ฟอร์มไม่มีช่องให้พนักงานเขียนเหตุผล)
+    if (!isDraft && raterRole !== "self" && item.max_score === 5 && [1, 2, 5].includes(s.score) && !s.reason?.trim()) {
+      return bad("กรุณาระบุเหตุผลเมื่อให้คะแนน 1, 2 หรือ 5");
     }
-    if ([1, 2, 5].includes(s.score) && !s.reason?.trim()) {
-      return Response.json({ ok: false, error: "กรุณาระบุเหตุผลเมื่อให้คะแนน 1, 2 หรือ 5" }, { status: 400 });
+    itemScores.push(s);
+  }
+
+  if (!isDraft && raterRole === "hr" && [...myItems.values()].some(i => i.stat_metric)) {
+    const [stats, tmpl] = await Promise.all([
+      db.prepare("SELECT * FROM annual_eval_stats WHERE annual_evaluation_id = ?").bind(ev.id).first<StatValues>(),
+      db.prepare("SELECT level_group FROM annual_eval_templates WHERE id = ?").bind(ev.template_id).first<{ level_group: string }>(),
+    ]);
+    if (!stats) return bad("กรุณาบันทึกสถิติการปฏิบัติงานก่อนส่งคะแนน");
+    for (const a of await autoScores(db, [...myItems.values()], stats, tmpl?.level_group ?? null)) {
+      if (a.score === null) return bad(`ไม่พบเกณฑ์คะแนนสำหรับ "${a.reason}" กรุณาตรวจเกณฑ์ในหน้าตั้งค่า`);
+      itemScores.push({ item_id: a.item_id, score: a.score, reason: a.reason });
     }
   }
+  // Require ALL of this rater's items before anything is locked as submitted.
+  if (!isDraft && new Set(itemScores.map(s => s.item_id)).size < myItems.size) {
+    return bad("กรุณาให้คะแนนครบทุกหัวข้อในความรับผิดชอบก่อนส่ง");
+  }
+  if (isDraft && itemScores.length === 0) return bad("กรุณาระบุคะแนนอย่างน้อย 1 หัวข้อ");
 
   // Existing rows (for history diff on resubmit-after-return) + already-locked check.
   const existing = await db.prepare(
@@ -143,30 +173,25 @@ async function handleSubmitScores(
       `).bind(ev.id, s.item_id, raterRole, prior.score, s.score, prior.reason, s.reason ?? null, user.full_name));
     }
     statements.push(db.prepare(`
-      INSERT INTO annual_eval_item_scores (annual_evaluation_id, item_id, rater_role, score, reason, submitted_at, created_by, updated_by)
-      VALUES (?, ?, ?, ?, ?, ${submittedAtSql}, ?, ?)
+      INSERT INTO annual_eval_item_scores (annual_evaluation_id, item_id, rater_role, score, max_score, reason, submitted_at, created_by, updated_by)
+      VALUES (?, ?, ?, ?, ?, ?, ${submittedAtSql}, ?, ?)
       ON CONFLICT(annual_evaluation_id, item_id, rater_role) DO UPDATE SET
         score = excluded.score, reason = excluded.reason, submitted_at = ${submittedAtSql},
         updated_by = excluded.updated_by, updated_at = datetime('now')
-    `).bind(ev.id, s.item_id, raterRole, s.score, s.reason ?? null, user.full_name, user.full_name));
+    `).bind(ev.id, s.item_id, raterRole, s.score, myItems.get(s.item_id)!.max_score, s.reason ?? null, user.full_name, user.full_name));
   }
   for (let i = 0; i < statements.length; i += 50) await db.batch(statements.slice(i, i + 50));
   for (let i = 0; i < historyStatements.length; i += 50) await db.batch(historyStatements.slice(i, i + 50));
 
   if (isDraft) return Response.json({ ok: true, draft: true });
 
-  // Final submit: require ALL of this rater's items to be scored before advancing.
-  const finalCheck = await db.prepare(
-    "SELECT COUNT(*) AS n FROM annual_eval_item_scores WHERE annual_evaluation_id = ? AND rater_role = ? AND submitted_at IS NOT NULL"
-  ).bind(ev.id, raterRole).first<{ n: number }>();
-  if ((finalCheck?.n ?? 0) < myItemIds.size) {
-    return Response.json({ ok: false, error: "กรุณาให้คะแนนครบทุกหัวข้อในความรับผิดชอบก่อนส่ง" }, { status: 400 });
-  }
-
   const templateRow = await db.prepare("SELECT workflow_steps_json FROM annual_eval_templates WHERE id = ?")
     .bind(ev.template_id).first<{ workflow_steps_json: string }>();
   const steps = JSON.parse(templateRow!.workflow_steps_json) as AnnualEvalStep[];
-  const upcoming = nextStep(steps, step);
+  // หลังส่งกลับไปแก้ขั้นก่อนหน้า ข้ามขั้นถัดไปที่ส่งคะแนนไว้แล้ว ไม่อย่างนั้นใบประเมินจะค้าง
+  const done = ev as unknown as Record<string, string | null>;
+  let upcoming = nextStep(steps, step);
+  while (upcoming && upcoming !== "summary" && done[`${upcoming}_submitted_at`]) upcoming = nextStep(steps, upcoming);
   const newStatus = upcoming ? statusForStep(upcoming) : statusForStep("summary");
   const submittedAtCol = `${step}_submitted_at`;
 
@@ -205,22 +230,23 @@ async function handleReturn(
     .bind(ev.template_id).first<{ workflow_steps_json: string }>();
   const steps = JSON.parse(templateRow!.workflow_steps_json) as AnnualEvalStep[];
   const targetIdx = steps.indexOf(targetStep);
+  const targetRole = raterRoleForStep(targetStep); // ขั้น "quality" เก็บคะแนนในชื่อ quality_head
   const currentStep = stepForStatus(ev.status as Parameters<typeof stepForStatus>[0]);
   const currentIdx = currentStep ? steps.indexOf(currentStep) : steps.length; // completed/pending_summary → treat as past the end
-  if (targetIdx === -1 || (ev.status !== "pending_summary" && ev.status !== "completed" && targetIdx > currentIdx)) {
+  if (targetIdx === -1 || !targetRole || (ev.status !== "pending_summary" && ev.status !== "completed" && targetIdx > currentIdx)) {
     return Response.json({ ok: false, error: "ไม่สามารถส่งกลับไปยังขั้นตอนที่ยังไม่ถึงได้" }, { status: 400 });
   }
 
   const oldScores = await db.prepare(
     "SELECT item_id, score, reason FROM annual_eval_item_scores WHERE annual_evaluation_id = ? AND rater_role = ?"
-  ).bind(ev.id, targetStep).all<{ item_id: number; score: number | null; reason: string | null }>();
+  ).bind(ev.id, targetRole).all<{ item_id: number; score: number | null; reason: string | null }>();
 
   const statements = (oldScores.results ?? []).map(r => db.prepare(
     "INSERT INTO annual_eval_score_history (annual_evaluation_id, item_id, rater_role, old_score, new_score, old_reason, new_reason, changed_by) VALUES (?, ?, ?, ?, NULL, ?, NULL, ?)"
-  ).bind(ev.id, r.item_id, targetStep, r.score, r.reason, user.full_name));
-  statements.push(db.prepare("DELETE FROM annual_eval_item_scores WHERE annual_evaluation_id = ? AND rater_role = ?").bind(ev.id, targetStep));
+  ).bind(ev.id, r.item_id, targetRole, r.score, r.reason, user.full_name));
+  statements.push(db.prepare("DELETE FROM annual_eval_item_scores WHERE annual_evaluation_id = ? AND rater_role = ?").bind(ev.id, targetRole));
   statements.push(db.prepare(
-    "UPDATE annual_evaluations SET status = ?, returned_reason = ?, updated_at = datetime('now') WHERE id = ?"
+    `UPDATE annual_evaluations SET status = ?, ${targetStep}_submitted_at = NULL, returned_reason = ?, updated_at = datetime('now') WHERE id = ?`
   ).bind(statusForStep(targetStep), reason, ev.id));
   await db.batch(statements);
 
@@ -257,7 +283,7 @@ async function handleFinalize(db: D1Database, user: Awaited<ReturnType<typeof ge
   try {
     await db.prepare(
       "INSERT INTO activity_log (user_id, actor_name, module, action, entity_type, entity_id, detail) VALUES (?,?,'annual_eval','finalize','annual_evaluation',?,?)"
-    ).bind(user.id, user.full_name, ev.id, `${ev.snap_full_name}: ${result.total_weighted_score}/20 (${result.grade})`).run();
+    ).bind(user.id, user.full_name, ev.id, `${ev.snap_full_name}: ${result.total_weighted_score}/100 (${result.grade})`).run();
   } catch { /* non-critical */ }
 
   return Response.json({ ok: true, result });
