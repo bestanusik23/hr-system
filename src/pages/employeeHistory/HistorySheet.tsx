@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 import { formatThaiDate, tenure } from "../../utils/date";
 import { RadarChart, LateChart } from "./charts";
-import { yearBE, fmtNum, type History, type RadarSource } from "./historyApi";
+import { yearBE, fmtNum, MONTHS, type History, type RadarSource } from "./historyApi";
 
 // หน้าสรุป 1 หน้า A4 — จำนวนแถวแต่ละส่วนถูกจำกัดไว้ให้พอดีหน้าเดียวเสมอ รายการที่เกินดูได้ใต้หน้าสรุป (อบรม) หรือในแท็บของหัวข้อนั้น
-export const MAX_TRAIN = 7;
+export const MAX_TRAIN = 0;   // หน้าสรุปแสดงเป็นรายเดือน รายชื่อหลักสูตรทั้งหมดอยู่ใต้หน้าสรุป
 const MAX_COMMITTEE = 4, MAX_WARN = 2, MAX_EVAL = 5;
 
 export const SHEET_CSS = `
@@ -74,8 +74,9 @@ export default function HistorySheet({ data, year, radar, previous, printedBy }:
   const training = data.training.filter(t => yearBE(t.course_date) === year);
   const attended = training.filter(t => !t.is_trainer);
   const hours = attended.reduce((s, t) => s + (t.hours ?? 0), 0);
-  const noTime = attended.filter(t => t.hours === null).length;
   const taught = training.length - attended.length;
+  // จำนวนหลักสูตรที่เข้าอบรมรายเดือน (ไม่นับที่เป็นวิทยากร) เฉพาะเดือนที่มีการอบรม
+  const byMonth = MONTHS.map((m, i) => ({ m, n: attended.filter(t => Number(t.course_date?.slice(5, 7)) === i + 1).length })).filter(x => x.n > 0);
 
   const late = Array.from({ length: 12 }, (_, i) => data.late.find(l => l.year_be === year && l.month === i + 1)?.minutes ?? null);
   const lateKnown = late.filter((m): m is number => m !== null);
@@ -175,19 +176,14 @@ export default function HistorySheet({ data, year, radar, previous, printedBy }:
 
         <div>
           <h3>ประวัติการอบรม<span>ปี {year}</span></h3>
-          {training.length === 0 ? <Empty>ไม่มีการอบรมในปีนี้</Empty> : <>
+          {attended.length === 0 ? <Empty>ไม่มีการอบรมในปีนี้</Empty> : <>
             <table>
-              <thead><tr><th>วันที่</th><th>หลักสูตร</th><th className="num">ชม.</th></tr></thead>
-              <tbody>{training.slice(0, MAX_TRAIN).map(t => (
-                <tr key={t.id}>
-                  <td style={{ whiteSpace: "nowrap" }}>{formatThaiDate(t.course_date)}</td>
-                  <td><div className="clip" title={t.course}>{t.is_trainer ? "[วิทยากร] " : ""}{t.course}</div></td>
-                  <td className="num">{t.hours === null ? "—" : fmtNum(t.hours)}</td>
-                </tr>))}
+              <thead><tr><th>เดือน</th><th className="num">จำนวนหลักสูตร</th></tr></thead>
+              <tbody>{byMonth.map(x => (
+                <tr key={x.m}><td>{x.m}</td><td className="num">{x.n}</td></tr>))}
               </tbody>
             </table>
-            <More n={training.length - MAX_TRAIN} unit="หลักสูตร" />
-            {noTime > 0 && <div className="muted" style={{ marginTop: 3 }}>{noTime} หลักสูตรไม่ได้ระบุเวลา จึงไม่นับชั่วโมง</div>}
+            {taught > 0 && <div className="muted" style={{ marginTop: 3 }}>เป็นวิทยากร {taught} หลักสูตร</div>}
           </>}
         </div>
         <div>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import PageLayout from "../../components/PageLayout";
 import { useAuth } from "../../context/AuthContext";
-import { api, errText, currentYearBE, fmtNum, yearBE, type EmployeeOption, type History, type RadarSource } from "./historyApi";
+import { api, errText, currentYearBE, yearBE, type EmployeeOption, type History, type RadarSource } from "./historyApi";
 import { formatThaiDate } from "../../utils/date";
 import HistorySheet, { MAX_TRAIN, SHEET_CSS } from "./HistorySheet";
 import ManagePanel, { type ManageSection } from "./ManagePanel";
@@ -157,7 +157,7 @@ export default function EmployeeHistoryPage() {
               {training.map(t => (
                 <div key={t.id} style={{ padding: "6px 0", borderBottom: "1px solid #f1f5f9", fontSize: 13, overflowWrap: "anywhere" }}>
                   {t.is_trainer && <b>[วิทยากร] </b>}{t.course}
-                  <div style={{ color: "#64748b", fontSize: 12 }}>{formatThaiDate(t.course_date)} · {t.hours === null ? "ไม่ได้ระบุเวลา" : `${fmtNum(t.hours)} ชม.`}</div>
+                  <div style={{ color: "#64748b", fontSize: 12 }}>{formatThaiDate(t.course_date)}</div>
                 </div>
               ))}
             </section>
