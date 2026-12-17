@@ -12,7 +12,11 @@ export interface LateMonth { year_be: number; month: number; minutes: number; }
 export interface Committee { id: number; year_be: number; committee: string; role: string | null; }
 export interface Warning { id: number; warn_date: string; level: string; reason: string; }
 export interface EvalResult { key: string; label: string; percent: number | null; max: number; grade: string | null; date: string | null; approved: boolean; }
-export interface RadarSource { key: string; kind: "annual" | "manual" | "probation"; year_be: number | null; label: string; axes: { label: string; value: number }[]; }
+export interface AxisDetail { raw: number; raw_max: number; weight: number; score: number; max: number; }
+export interface RadarSource {
+  key: string; kind: "annual" | "manual" | "probation"; year_be: number | null; label: string;
+  axes: { label: string; value: number; detail?: AxisDetail }[]; total?: { score: number; max: number; grade: string };
+}
 export interface History {
   employee: Employee; training: Training[]; late: LateMonth[]; committees: Committee[];
   warnings: Warning[]; evaluations: EvalResult[]; radar: RadarSource[];

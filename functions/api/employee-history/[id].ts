@@ -17,7 +17,12 @@ interface AnnualRow {
   id: number; template_id: number; status: string; total_percent: number | null; total_weighted_score: number | null;
   grade: string | null; completed_at: string | null; year_be: number; round_name: string;
 }
-interface RadarSource { key: string; kind: "annual" | "manual" | "probation"; year_be: number | null; label: string; axes: { label: string; value: number }[]; }
+// detail = คะแนนตามใบประเมิน (เฉพาะคะแนนที่ HR กรอก) ไว้แสดงคู่กับคะแนนที่ได้จริงหลังถ่วงน้ำหนัก
+interface AxisDetail { raw: number; raw_max: number; weight: number; score: number; max: number; }
+interface RadarSource {
+  key: string; kind: "annual" | "manual" | "probation"; year_be: number | null; label: string;
+  axes: { label: string; value: number; detail?: AxisDetail }[]; total?: { score: number; max: number; grade: string };
+}
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -89,12 +94,16 @@ export const onRequestGet: PagesFunction<Env> = async (ctx) => {
   const annual = annualRes.results as unknown as AnnualRow[];
   // คะแนนที่ HR กรอกจากใบประเมินนอกระบบ
   const entered = (enteredRes.results as unknown as { year_be: number; scores_json: string; total: number; grade: string; updated_at: string }[])
-    .map(e => ({ ...e, scores: JSON.parse(e.scores_json) as { name: string; score: number; max: number }[] }));
+    .map(e => ({ ...e, scores: JSON.parse(e.scores_json) as ({ name: string } & AxisDetail)[] }));
 
   // ── แหล่งคะแนนของแผนภูมิเรดาร์ (ทุกแหล่งแปลงเป็นเต็ม 5) ──
   const radar: RadarSource[] = entered.map(e => ({
     key: `entered-${e.year_be}`, kind: "annual", year_be: e.year_be, label: `ประเมินประจำปี ${e.year_be}`,
-    axes: e.scores.map(s => ({ label: shortCategory(s.name), value: round2((s.score / s.max) * 5) })),
+    axes: e.scores.map(s => ({
+      label: shortCategory(s.name), value: round2((s.score / s.max) * 5),
+      detail: { raw: s.raw, raw_max: s.raw_max, weight: s.weight, score: round2(s.score), max: round2(s.max) },
+    })),
+    total: { score: e.total, max: 20, grade: e.grade },
   }));
   for (const a of annual.slice(0, 3)) {
     const final = await computeFinalScore(db, a.id, a.template_id);

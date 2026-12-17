@@ -20,6 +20,9 @@ export const SHEET_CSS = `
   .eh-sheet .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .eh-sheet .clip { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; word-break: break-all; }
   .eh-sheet .muted { color: #64748b; font-size: 11px; }
+  .eh-bar { height: 4px; border-radius: 2px; background: #e8edf6; margin-top: 3px; position: relative; }
+  .eh-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: #0038C6; }
+  .eh-empty-box { height: 92px; border: 1px dashed #cbd5e1; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #64748b; font-size: 11.5px; }
   .eh-two { display: grid; grid-template-columns: 1.15fr 1fr; gap: 12px 22px; margin-top: 12px; }
   .eh-two > div { min-width: 0; }
   .eh-tiles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 12px; }
@@ -55,16 +58,20 @@ function Tile({ label, value, unit, note, alert }: { label: string; value: strin
 const Empty = ({ children }: { children: ReactNode }) => <div style={{ color: "#64748b", padding: "8px 0", fontSize: 11.5 }}>{children}</div>;
 const More = ({ n, unit }: { n: number; unit: string }) => n > 0 ? <div className="muted" style={{ marginTop: 3 }}>และอีก {n} {unit}</div> : null;
 
-/** จุดเด่น/ควรพัฒนา: แกนที่ได้คะแนนสูงสุดและต่ำสุด — ไม่สรุปเมื่อทุกแกนเท่ากัน */
+/** จุดเด่น/ควรพัฒนา เทียบเป็นร้อยละของคะแนนเต็มแต่ละด้าน
+ *  ห่างกันไม่เกิน 10% ถือว่าใกล้เคียงกัน ; ควรพัฒนา = ต่ำกว่าด้านที่ดีที่สุดเกิน 10% */
+const GAP = 10;
 function highlights(source: RadarSource) {
-  const vals = source.axes.map(a => a.value);
-  const hi = Math.max(...vals), lo = Math.min(...vals);
-  if (hi === lo) return null;
-  const pick = (v: number) => {
-    const names = source.axes.filter(a => a.value === v).map(a => a.label);
-    return names.slice(0, 3).join(", ") + (names.length > 3 ? ` และอีก ${names.length - 3} ด้าน` : "");
+  const pct = source.axes.map(a => ({ label: a.label, p: Math.round(a.value / 5 * 100) }));
+  const hi = Math.max(...pct.map(x => x.p)), lo = Math.min(...pct.map(x => x.p));
+  if (hi - lo <= GAP) return { even: true as const };
+  const list = (xs: typeof pct) => xs.slice(0, 3).map(x => x.label).join(", ") + (xs.length > 3 ? ` และอีก ${xs.length - 3} ด้าน` : "");
+  const strong = pct.filter(x => x.p === hi), weak = pct.filter(x => x.p < hi - GAP).sort((a, b) => a.p - b.p);
+  return {
+    even: false as const,
+    strong: `${list(strong)} (${hi}%)`,
+    weak: weak.length === 1 ? `${weak[0].label} (${weak[0].p}%)` : `${list(weak)} (${weak[0].p}–${weak[weak.length - 1].p}%)`,
   };
-  return { strong: pick(hi), weak: pick(lo) };
 }
 
 export default function HistorySheet({ data, year, radar, previous, printedBy }: {
@@ -84,7 +91,8 @@ export default function HistorySheet({ data, year, radar, previous, printedBy }:
   const comYear = data.committees.filter(c => c.year_be === year).length;
   const warnYear = data.warnings.filter(w => yearBE(w.warn_date) === year).length;
   const latestEval = data.evaluations.find(v => v.approved && v.percent !== null);
-  const hl = radar ? highlights(radar) : null;
+  const hl = radar && radar.axes.length > 1 ? highlights(radar) : null;
+  const detailed = !!radar && radar.axes.every(a => a.detail);
 
   return (
     <div className="eh-sheet">
@@ -135,26 +143,46 @@ export default function HistorySheet({ data, year, radar, previous, printedBy }:
           </> : <Empty>ยังไม่มีคะแนนประเมินประจำปี</Empty>}
         </div>
         <div>
-          <h3>คะแนนรายทักษะ{previous && <span>ล่าสุด / ครั้งก่อน</span>}</h3>
+          <h3>{detailed ? "คะแนนรายด้าน" : "คะแนนรายทักษะ"}{detailed ? <span>เทียบกับใบประเมิน</span> : previous && <span>ล่าสุด / ครั้งก่อน</span>}</h3>
           {radar ? <>
-            <table><tbody>
+            {detailed ? <table>
+              <thead><tr><th>ด้าน (น้ำหนัก)</th><th className="num">ตามใบ</th><th className="num">ได้จริง</th></tr></thead>
+              <tbody>
+                {radar.axes.map(a => { const d = a.detail!; return (
+                  <tr key={a.label}>
+                    <td>
+                      <div className="clip" title={a.label}>{a.label} <span className="muted">({d.weight})</span></div>
+                      <div className="eh-bar"><i style={{ width: `${Math.min(100, a.value / 5 * 100)}%` }} /></div>
+                    </td>
+                    <td className="num">{fmtNum(d.raw)}<span className="muted">/{fmtNum(d.raw_max)}</span></td>
+                    <td className="num"><b>{d.score.toFixed(2)}</b><span className="muted">/{fmtNum(d.max)}</span></td>
+                  </tr>); })}
+                {radar.total && <tr>
+                  <td><b>รวม</b></td><td />
+                  <td className="num"><b>{radar.total.score.toFixed(2)}</b><span className="muted">/{radar.total.max}</span> · <b>{radar.total.grade}</b></td>
+                </tr>}
+              </tbody>
+            </table> : <table><tbody>
               {radar.axes.map((a, i) => (
                 <tr key={a.label}>
                   <td><div className="clip" title={a.label}>{a.label}</div></td>
-                  <td className="num"><b>{a.value.toFixed(2)}</b>{previous && <span className="muted"> / {previous.axes[i].value.toFixed(2)}</span>}</td>
+                  <td className="num"><b>{a.value.toFixed(2)}</b>{previous && <span className="muted"> / {previous.axes[i]?.value.toFixed(2) ?? "—"}</span>}</td>
                 </tr>
               ))}
-            </tbody></table>
+            </tbody></table>}
             {hl && <div style={{ marginTop: 7, fontSize: 11.5 }}>
-              <div><b style={{ color: "#0a2463" }}>จุดเด่น:</b> {hl.strong}</div>
-              <div><b style={{ color: "#0a2463" }}>ควรพัฒนา:</b> {hl.weak}</div>
+              {hl.even ? <div><b style={{ color: "#0a2463" }}>ภาพรวม:</b> ทุกด้านอยู่ในระดับใกล้เคียงกัน</div> : <>
+                <div><b style={{ color: "#166534" }}>จุดเด่น:</b> {hl.strong}</div>
+                <div><b style={{ color: "#b45309" }}>ควรพัฒนา:</b> {hl.weak}</div>
+              </>}
             </div>}
           </> : <Empty>—</Empty>}
         </div>
 
         <div>
           <h3>นาทีที่มาสายรายเดือน<span>ปี {year} · นาที</span></h3>
-          <LateChart minutes={late} />
+          {lateKnown.length ? <LateChart minutes={late} />
+            : <div className="eh-empty-box">ยังไม่ได้บันทึกนาทีมาสายของปี {year}</div>}
         </div>
         <div>
           <h3>ประวัติคะแนนการประเมิน</h3>
