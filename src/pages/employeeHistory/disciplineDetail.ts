@@ -38,5 +38,6 @@ export function disciplineRows(data: History, year: number, levelGroup: string):
   if (levelGroup === "1-2" && !data.committees.some(c => c.year_be === year))
     rows.push({ label: "การเป็นกรรมการ (นอกเหนือหน้าที่หลัก)", score: 0, fact: "ไม่ได้เป็นกรรมการชุดใด", tip: "เข้าร่วมคณะกรรมการของโรงพยาบาล 1 ชุด" });
 
-  return rows.sort((a, b) => a.score - b.score);
+  // แสดงเฉพาะข้อที่คะแนนตก (ไม่เต็ม 5)
+  return rows.filter(r => r.score < 5).sort((a, b) => a.score - b.score);
 }

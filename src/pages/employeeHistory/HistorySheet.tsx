@@ -101,6 +101,7 @@ export default function HistorySheet({ data, year, radar, previous, printedBy }:
   const disc = detailed && radar!.year_be && radar!.total?.level_group
     && radar!.axes.some(a => a.label === "วินัยและการมีส่วนร่วม" && a.detail!.raw < a.detail!.raw_max)
     ? disciplineRows(data, radar!.year_be, radar!.total.level_group) : null;
+  const discShown = disc && disc.length > 0 ? disc : null;
 
   return (
     <div className="eh-sheet">
@@ -184,9 +185,9 @@ export default function HistorySheet({ data, year, radar, previous, printedBy }:
                 <div><b style={{ color: "#b45309" }}>ควรพัฒนา:</b> {hl.weak}</div>
               </>}
             </div>}
-            {disc && <div className="eh-disc">
-              <div className="eh-disc-h">วินัยและการมีส่วนร่วม: ข้อที่ตรวจได้จากระบบ (ปี {radar!.year_be})</div>
-              {disc.map(r => (
+            {discShown && <div className="eh-disc">
+              <div className="eh-disc-h">วินัยและการมีส่วนร่วม: ข้อที่คะแนนตก (ปี {radar!.year_be})</div>
+              {discShown.map(r => (
                 <div key={r.label} className="eh-disc-r">
                   <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
                     <span>{r.label} <span className="muted">· {r.fact}</span></span>
