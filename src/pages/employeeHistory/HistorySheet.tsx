@@ -124,7 +124,7 @@ export default function HistorySheet({ data, year, radar, previous, printedBy }:
       <div className="eh-tiles">
         <Tile label={`อบรม ปี ${year}`} value={String(attended.length)} unit="หลักสูตร" note={`${byMonth.length} เดือนที่มีการอบรม${taught ? ` · วิทยากร ${taught}` : ""}`} />
         <Tile label={`มาสายรวม ปี ${year}`} value={lateKnown.length ? fmtNum(lateSum) : "—"} unit={lateKnown.length ? "นาที" : undefined}
-          note={lateKnown.length ? `บันทึกแล้ว ${lateKnown.length} เดือน` : "ยังไม่บันทึก"} />
+          note={lateKnown.length ? `บันทึกแล้ว ${lateKnown.length} เดือน` : "ไม่มีประวัติการมาทำงานสาย"} />
         <Tile label={`คณะกรรมการ ปี ${year}`} value={String(comYear)} unit="ชุด" note={`ทุกปีรวม ${data.committees.length} ชุด`} />
         <Tile label={`ตักเตือน ปี ${year}`} value={String(warnYear)} unit="ครั้ง" note={`ทุกปีรวม ${data.warnings.length} ครั้ง`} alert={warnYear > 0} />
         <Tile label="ผลประเมินล่าสุด" value={latestEval ? fmtNum(latestEval.percent!) : "—"} unit={latestEval ? `/ ${latestEval.max}` : undefined}
