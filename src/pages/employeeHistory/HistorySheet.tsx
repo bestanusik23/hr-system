@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { formatThaiDate, tenure } from "../../utils/date";
 import { RadarChart, LateChart } from "./charts";
+import { disciplineRows } from "./disciplineDetail";
 import { yearBE, fmtNum, MONTHS, type History, type RadarSource } from "./historyApi";
 
 // หน้าสรุป 1 หน้า A4 — จำนวนแถวแต่ละส่วนถูกจำกัดไว้ให้พอดีหน้าเดียวเสมอ รายการที่เกินดูได้ใต้หน้าสรุป (อบรม) หรือในแท็บของหัวข้อนั้น
@@ -20,6 +21,9 @@ export const SHEET_CSS = `
   .eh-sheet .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .eh-sheet .clip { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; word-break: break-all; }
   .eh-sheet .muted { color: #64748b; font-size: 11px; }
+  .eh-disc { margin-top: 8px; border: 1px solid #fde2c4; background: #fffaf3; border-radius: 6px; padding: 6px 8px; font-size: 11px; }
+  .eh-disc-h { font-weight: 600; color: #9a4a0b; margin-bottom: 3px; }
+  .eh-disc-r { padding: 2px 0; border-top: 1px dashed #f3d9bb; }
   .eh-bar { height: 4px; border-radius: 2px; background: #e8edf6; margin-top: 3px; position: relative; }
   .eh-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: #0038C6; }
   .eh-empty-box { height: 92px; border: 1px dashed #cbd5e1; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #64748b; font-size: 11.5px; }
@@ -93,6 +97,10 @@ export default function HistorySheet({ data, year, radar, previous, printedBy }:
   const latestEval = data.evaluations.find(v => v.approved && v.percent !== null);
   const hl = radar && radar.axes.length > 1 ? highlights(radar) : null;
   const detailed = !!radar && radar.axes.every(a => a.detail);
+  // ด้านวินัยเสียคะแนน → แจกแจงข้อที่ตรวจได้จากข้อมูลในระบบ (มาสาย อบรม ใบเตือน กรรมการ)
+  const disc = detailed && radar!.year_be && radar!.total?.level_group
+    && radar!.axes.some(a => a.label === "วินัยและการมีส่วนร่วม" && a.detail!.raw < a.detail!.raw_max)
+    ? disciplineRows(data, radar!.year_be, radar!.total.level_group) : null;
 
   return (
     <div className="eh-sheet">
@@ -175,6 +183,19 @@ export default function HistorySheet({ data, year, radar, previous, printedBy }:
                 <div><b style={{ color: "#166534" }}>จุดเด่น:</b> {hl.strong}</div>
                 <div><b style={{ color: "#b45309" }}>ควรพัฒนา:</b> {hl.weak}</div>
               </>}
+            </div>}
+            {disc && <div className="eh-disc">
+              <div className="eh-disc-h">วินัยและการมีส่วนร่วม: ข้อที่ตรวจได้จากระบบ (ปี {radar!.year_be})</div>
+              {disc.map(r => (
+                <div key={r.label} className="eh-disc-r">
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                    <span>{r.label} <span className="muted">· {r.fact}</span></span>
+                    <b style={{ color: r.score < 5 ? "#b91c1c" : "#166534", whiteSpace: "nowrap" }}>{r.score}/5</b>
+                  </div>
+                  {r.tip && <div className="muted">→ {r.tip}</div>}
+                </div>
+              ))}
+              <div className="muted" style={{ marginTop: 2 }}>คิดตามเกณฑ์ในแบบประเมิน · การลาและกิจกรรม รพ. ดูจากใบประเมิน</div>
             </div>}
           </> : <Empty>—</Empty>}
         </div>

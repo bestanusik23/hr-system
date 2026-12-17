@@ -21,7 +21,7 @@ interface AnnualRow {
 interface AxisDetail { raw: number; raw_max: number; weight: number; score: number; max: number; }
 interface RadarSource {
   key: string; kind: "annual" | "manual" | "probation"; year_be: number | null; label: string;
-  axes: { label: string; value: number; detail?: AxisDetail }[]; total?: { score: number; max: number; grade: string };
+  axes: { label: string; value: number; detail?: AxisDetail }[]; total?: { score: number; max: number; grade: string; level_group?: string };
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -75,7 +75,7 @@ export const onRequestGet: PagesFunction<Env> = async (ctx) => {
       FROM annual_evaluations a JOIN annual_eval_rounds r ON r.id = a.round_id
       WHERE a.employee_id = ? AND a.status = 'completed' AND r.status <> 'cancelled'
       ORDER BY r.year_be DESC, a.id DESC`).bind(id),
-    db.prepare("SELECT year_be, scores_json, total, grade, updated_at FROM employee_eval_scores WHERE employee_id = ? ORDER BY year_be DESC").bind(id),
+    db.prepare("SELECT year_be, level_group, scores_json, total, grade, updated_at FROM employee_eval_scores WHERE employee_id = ? ORDER BY year_be DESC").bind(id),
   ]);
 
   const myName = normalizeName(emp.full_name);
@@ -93,7 +93,7 @@ export const onRequestGet: PagesFunction<Env> = async (ctx) => {
   const prob = probRes.results as unknown as ProbRow[];
   const annual = annualRes.results as unknown as AnnualRow[];
   // คะแนนที่ HR กรอกจากใบประเมินนอกระบบ
-  const entered = (enteredRes.results as unknown as { year_be: number; scores_json: string; total: number; grade: string; updated_at: string }[])
+  const entered = (enteredRes.results as unknown as { year_be: number; level_group: string; scores_json: string; total: number; grade: string; updated_at: string }[])
     .map(e => ({ ...e, scores: JSON.parse(e.scores_json) as ({ name: string } & AxisDetail)[] }));
 
   // ── แหล่งคะแนนของแผนภูมิเรดาร์ (ทุกแหล่งแปลงเป็นเต็ม 5) ──
@@ -103,7 +103,7 @@ export const onRequestGet: PagesFunction<Env> = async (ctx) => {
       label: shortCategory(s.name), value: round2((s.score / s.max) * 5),
       detail: { raw: s.raw, raw_max: s.raw_max, weight: s.weight, score: round2(s.score), max: round2(s.max) },
     })),
-    total: { score: e.total, max: 20, grade: e.grade },
+    total: { score: e.total, max: 20, grade: e.grade, level_group: e.level_group },
   }));
   for (const a of annual.slice(0, 3)) {
     const final = await computeFinalScore(db, a.id, a.template_id);

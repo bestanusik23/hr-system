@@ -15,7 +15,7 @@ export interface EvalResult { key: string; label: string; percent: number | null
 export interface AxisDetail { raw: number; raw_max: number; weight: number; score: number; max: number; }
 export interface RadarSource {
   key: string; kind: "annual" | "manual" | "probation"; year_be: number | null; label: string;
-  axes: { label: string; value: number; detail?: AxisDetail }[]; total?: { score: number; max: number; grade: string };
+  axes: { label: string; value: number; detail?: AxisDetail }[]; total?: { score: number; max: number; grade: string; level_group?: string };
 }
 export interface History {
   employee: Employee; training: Training[]; late: LateMonth[]; committees: Committee[];
