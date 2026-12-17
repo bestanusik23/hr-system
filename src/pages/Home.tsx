@@ -126,13 +126,6 @@ const IcGraduationCap = () => (
   </svg>
 );
 
-const IcSparkle = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8"/>
-    <circle cx="12" cy="12" r="3"/>
-  </svg>
-);
-
 /* ─── System definitions ─── */
 interface SystemCard {
   key: string; no: string; icon: React.ReactNode;
@@ -220,26 +213,19 @@ const SYSTEMS: SystemCard[] = [
     roles: ["hr","admin"],
   },
   {
-    key: "ramhr-copilot", no: "15", icon: <IcSparkle />,
-    title: "RamHR Copilot (AI)",
-    desc: "ผู้ช่วย AI สำหรับงาน HR ครบวงจร เขียน JD อัตโนมัติ คัดกรองเรซูเม่ วิเคราะห์ Skill Gap เขียน KPI/OKR วิเคราะห์ Feedback และอื่น ๆ — เปิดในแท็บใหม่",
-    roles: ["hr","deputyHR","admin"],
-    external: "https://claude.ai/code/artifact/6b244691-4c9c-4f12-8d6b-f8a3f2c28680",
-  },
-  {
-    key: "ot-budget", no: "16", icon: <IcCoins />,
+    key: "ot-budget", no: "14", icon: <IcCoins />,
     title: "ประมาณการ OT และจ่ายจริง",
     desc: "กรอกงบประมาณและยอดจ่ายจริงค่าล่วงเวลารายเดือน แยกตามหมวดงาน พร้อมรายงานเปรียบเทียบ Budget vs Actual และลำดับตรวจสอบ/อนุมัติ",
     roles: ["hr","deputyHR","admin"],
   },
   {
-    key: "hq-report", no: "17", icon: <IcFileText />,
+    key: "hq-report", no: "15", icon: <IcFileText />,
     title: "รายงาน RAM GROUP",
     desc: "สรุป HR Dashboard รายไตรมาส/รายปี (อัตรากำลัง ผู้เริ่มงาน ผู้ลาออก แยกตามสายงาน) และ export เป็น Excel ตามแบบที่ส่งสำนักงานใหญ่",
     roles: ["admin"],
   },
   {
-    key: "employee-history", no: "18", icon: <IcAward />,
+    key: "employee-history", no: "16", icon: <IcAward />,
     title: "ประวัติพนักงาน",
     desc: "สรุปประวัติรายบุคคล 1 หน้า: ชั่วโมงอบรม นาทีมาสายรายเดือน คณะกรรมการ การตักเตือน และแผนภูมิเรดาร์ พร้อมกรอกคะแนนประเมินประจำปี",
     roles: ["hr","deputyHR","admin"],
