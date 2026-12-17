@@ -182,7 +182,7 @@ export default function HistorySheet({ data, year, radar, previous, printedBy }:
         <div>
           <h3>นาทีที่มาสายรายเดือน<span>ปี {year} · นาที</span></h3>
           {lateKnown.length ? <LateChart minutes={late} />
-            : <div className="eh-empty-box">ยังไม่ได้บันทึกนาทีมาสายของปี {year}</div>}
+            : <div className="eh-empty-box">ไม่มีประวัติการมาทำงานสาย</div>}
         </div>
         <div>
           <h3>ประวัติคะแนนการประเมิน</h3>
