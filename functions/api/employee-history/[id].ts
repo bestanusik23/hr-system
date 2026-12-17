@@ -1,5 +1,5 @@
 import type { Env } from "../../lib/types";
-import { historyUser, fail, NOT_DOCTOR_SQL } from "../../lib/employeeHistory";
+import { historyUser, fail, NOT_DOCTOR_SQL, shortCategory } from "../../lib/employeeHistory";
 import { computeFinalScore } from "../../lib/annualEval";
 import { normalizeName, parseHm } from "../../lib/trainingSessions";
 
@@ -26,11 +26,6 @@ const PROBATION_SHORT: Record<number, string> = {
   1: "การตรงต่อเวลา", 2: "ระเบียบวินัย", 3: "การเข้าอบรม", 4: "ความรู้ในงาน", 5: "คุณภาพผลงาน",
   6: "ปริมาณงาน", 7: "ความรับผิดชอบ", 8: "การทำงานเป็นทีม", 9: "การแก้ปัญหา", 10: "การพัฒนาตนเอง",
 };
-const CATEGORY_SHORT: [string, string][] = [
-  ["KPI", "ผลงานตาม KPI"], ["การเรียนรู้", "การเรียนรู้และพัฒนา"], ["มนุษยสัมพันธ์", "มนุษยสัมพันธ์และสื่อสาร"],
-  ["บังคับบัญชา", "ภาวะผู้นำและบริหาร"], ["บริหารงานฝ่าย", "บริหารฝ่ายด้านงานคุณภาพ"], ["งานคุณภาพ", "งานคุณภาพ"], ["ระเบียบ", "วินัยและการมีส่วนร่วม"],
-];
-const shortCategory = (name: string) => CATEGORY_SHORT.find(([k]) => name.includes(k))?.[1] ?? name;
 
 // GET /api/employee-history/:id — ประวัติทั้งหมดของพนักงาน 1 คน
 export const onRequestGet: PagesFunction<Env> = async (ctx) => {
@@ -148,15 +143,15 @@ export const onRequestGet: PagesFunction<Env> = async (ctx) => {
     warnings: warnRes.results ?? [],
     evaluations: [
       ...entered.map(e => ({
-        key: `entered-${e.year_be}`, label: `ประเมินประจำปี ${e.year_be}`, percent: e.total, grade: e.grade,
+        key: `entered-${e.year_be}`, label: `ประเมินประจำปี ${e.year_be}`, percent: e.total, max: 20, grade: e.grade,
         date: e.updated_at, approved: true,
       })),
       ...annual.map(a => ({
-        key: `annual-${a.id}`, label: a.round_name, percent: a.total_percent, grade: a.grade,
+        key: `annual-${a.id}`, label: a.round_name, percent: a.total_percent, max: 100, grade: a.grade,
         date: a.completed_at, approved: true,
       })),
       ...prob.map(p => ({
-        key: `prob-${p.round}`, label: `ทดลองงาน ${p.round} วัน`, percent: p.total_score, grade: p.grade,
+        key: `prob-${p.round}`, label: `ทดลองงาน ${p.round} วัน`, percent: p.total_score, max: 100, grade: p.grade,
         date: p.updated_at, approved: p.status === "approved",
       })),
     ],

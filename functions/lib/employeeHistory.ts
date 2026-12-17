@@ -32,3 +32,10 @@ export function logStmt(db: D1Database, user: SessionUser, action: string, emplo
     "INSERT INTO activity_log (user_id, actor_name, module, action, entity_type, entity_id, detail) VALUES (?,?,'employee_history',?,'employee',?,?)"
   ).bind(user.id, user.full_name, action, employeeId, detail);
 }
+
+// ชื่อด้านการประเมินแบบสั้น ใช้เป็นแกนเรดาร์และหัวตาราง
+const CATEGORY_SHORT: [string, string][] = [
+  ["KPI", "ผลงานตาม KPI"], ["การเรียนรู้", "การเรียนรู้และพัฒนา"], ["มนุษยสัมพันธ์", "มนุษยสัมพันธ์และสื่อสาร"],
+  ["บังคับบัญชา", "ภาวะผู้นำและบริหาร"], ["บริหารงานฝ่าย", "บริหารฝ่ายด้านงานคุณภาพ"], ["งานคุณภาพ", "งานคุณภาพ"], ["ระเบียบ", "วินัยและการมีส่วนร่วม"],
+];
+export const shortCategory = (name: string) => CATEGORY_SHORT.find(([k]) => name.includes(k))?.[1] ?? name;

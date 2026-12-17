@@ -119,7 +119,7 @@ export default function HistorySheet({ data, year, radar, previous, printedBy }:
           note={lateKnown.length ? `บันทึกแล้ว ${lateKnown.length} เดือน` : "ยังไม่บันทึก"} />
         <Tile label={`คณะกรรมการ ปี ${year}`} value={String(comYear)} unit="ชุด" note={`ทุกปีรวม ${data.committees.length} ชุด`} />
         <Tile label={`ตักเตือน ปี ${year}`} value={String(warnYear)} unit="ครั้ง" note={`ทุกปีรวม ${data.warnings.length} ครั้ง`} alert={warnYear > 0} />
-        <Tile label="ผลประเมินล่าสุด" value={latestEval ? fmtNum(latestEval.percent!) : "—"} unit={latestEval ? "/ 100" : undefined}
+        <Tile label="ผลประเมินล่าสุด" value={latestEval ? fmtNum(latestEval.percent!) : "—"} unit={latestEval ? `/ ${latestEval.max}` : undefined}
           note={latestEval ? `เกรด ${latestEval.grade ?? "—"} · ${latestEval.label}` : "ยังไม่มีผลที่อนุมัติแล้ว"} />
       </div>
 
@@ -160,11 +160,11 @@ export default function HistorySheet({ data, year, radar, previous, printedBy }:
           <h3>ประวัติคะแนนการประเมิน</h3>
           {data.evaluations.length === 0 ? <Empty>ยังไม่มีผลประเมิน</Empty> : <>
             <table>
-              <thead><tr><th>รอบประเมิน</th><th className="num">คะแนน (%)</th><th className="num">เกรด</th></tr></thead>
+              <thead><tr><th>รอบประเมิน</th><th className="num">คะแนน</th><th className="num">เกรด</th></tr></thead>
               <tbody>{data.evaluations.slice(0, MAX_EVAL).map(v => (
                 <tr key={v.key}>
                   <td><div className="clip" title={v.label}>{v.label}{!v.approved && <span className="muted"> (รออนุมัติ)</span>}</div></td>
-                  <td className="num">{v.percent === null ? "—" : fmtNum(v.percent)}</td>
+                  <td className="num">{v.percent === null ? "—" : fmtNum(v.percent)}<span className="muted"> / {v.max}</span></td>
                   <td className="num">{v.grade ?? "—"}</td>
                 </tr>))}
               </tbody>
