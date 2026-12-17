@@ -62,7 +62,7 @@ export const onRequestGet: PagesFunction<Env> = async (ctx) => {
     ORDER BY tc.course_date DESC, ta.id DESC
   `).bind(id, emp.emp_code);
 
-  const [trainRes, lateRes, comRes, warnRes, skillRes, probRes, annualRes] = await db.batch([
+  const [trainRes, lateRes, comRes, warnRes, skillRes, probRes, annualRes, enteredRes] = await db.batch([
     trainQ,
     db.prepare("SELECT year_be, month, minutes FROM employee_late_monthly WHERE employee_id = ? ORDER BY year_be, month").bind(id),
     db.prepare("SELECT id, year_be, committee, role FROM employee_committees WHERE employee_id = ? ORDER BY year_be DESC, id DESC").bind(id),
@@ -75,6 +75,7 @@ export const onRequestGet: PagesFunction<Env> = async (ctx) => {
       FROM annual_evaluations a JOIN annual_eval_rounds r ON r.id = a.round_id
       WHERE a.employee_id = ? AND a.status = 'completed' AND r.status <> 'cancelled'
       ORDER BY r.year_be DESC, a.id DESC`).bind(id),
+    db.prepare("SELECT year_be, scores_json, total, grade, updated_at FROM employee_eval_scores WHERE employee_id = ? ORDER BY year_be DESC").bind(id),
   ]);
 
   const myName = normalizeName(emp.full_name);
@@ -91,9 +92,15 @@ export const onRequestGet: PagesFunction<Env> = async (ctx) => {
 
   const prob = probRes.results as unknown as ProbRow[];
   const annual = annualRes.results as unknown as AnnualRow[];
+  // คะแนนที่ HR กรอกจากใบประเมินนอกระบบ
+  const entered = (enteredRes.results as unknown as { year_be: number; scores_json: string; total: number; grade: string; updated_at: string }[])
+    .map(e => ({ ...e, scores: JSON.parse(e.scores_json) as { name: string; score: number; max: number }[] }));
 
   // ── แหล่งคะแนนของแผนภูมิเรดาร์ (ทุกแหล่งแปลงเป็นเต็ม 5) ──
-  const radar: RadarSource[] = [];
+  const radar: RadarSource[] = entered.map(e => ({
+    key: `entered-${e.year_be}`, kind: "annual", year_be: e.year_be, label: `ประเมินประจำปี ${e.year_be}`,
+    axes: e.scores.map(s => ({ label: shortCategory(s.name), value: round2((s.score / s.max) * 5) })),
+  }));
   for (const a of annual.slice(0, 3)) {
     const final = await computeFinalScore(db, a.id, a.template_id);
     const cats = (await db.prepare(`
@@ -140,6 +147,10 @@ export const onRequestGet: PagesFunction<Env> = async (ctx) => {
     committees: comRes.results ?? [],
     warnings: warnRes.results ?? [],
     evaluations: [
+      ...entered.map(e => ({
+        key: `entered-${e.year_be}`, label: `ประเมินประจำปี ${e.year_be}`, percent: e.total, grade: e.grade,
+        date: e.updated_at, approved: true,
+      })),
       ...annual.map(a => ({
         key: `annual-${a.id}`, label: a.round_name, percent: a.total_percent, grade: a.grade,
         date: a.completed_at, approved: true,

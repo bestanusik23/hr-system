@@ -3,8 +3,9 @@ import { formatThaiDate, tenure } from "../../utils/date";
 import { RadarChart, LateChart } from "./charts";
 import { yearBE, fmtNum, type History, type RadarSource } from "./historyApi";
 
-// หน้าสรุป 1 หน้า A4 — จำนวนแถวแต่ละส่วนถูกจำกัดไว้ให้พอดีหน้าเดียวเสมอ รายการที่เกินดูได้ในส่วนจัดการข้อมูลด้านล่าง
-const MAX_TRAIN = 7, MAX_COMMITTEE = 4, MAX_WARN = 2, MAX_EVAL = 5;
+// หน้าสรุป 1 หน้า A4 — จำนวนแถวแต่ละส่วนถูกจำกัดไว้ให้พอดีหน้าเดียวเสมอ รายการที่เกินดูได้ใต้หน้าสรุป (อบรม) หรือในแท็บของหัวข้อนั้น
+export const MAX_TRAIN = 7;
+const MAX_COMMITTEE = 4, MAX_WARN = 2, MAX_EVAL = 5;
 
 export const SHEET_CSS = `
   .eh-sheet { width: 794px; max-width: 100%; margin: 0 auto; background: #fff; padding: 34px 38px; color: #1c2333;

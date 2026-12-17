@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import PageLayout from "../../components/PageLayout";
 import { useAuth } from "../../context/AuthContext";
-import { api, errText, currentYearBE, yearBE, type EmployeeOption, type History, type RadarSource } from "./historyApi";
-import HistorySheet, { SHEET_CSS } from "./HistorySheet";
-import ManagePanel from "./ManagePanel";
+import { api, errText, currentYearBE, fmtNum, yearBE, type EmployeeOption, type History, type RadarSource } from "./historyApi";
+import { formatThaiDate } from "../../utils/date";
+import HistorySheet, { MAX_TRAIN, SHEET_CSS } from "./HistorySheet";
+import ManagePanel, { type ManageSection } from "./ManagePanel";
+import EvalEntryTab from "./EvalEntryTab";
 import LateEntryTab from "./LateEntryTab";
 import { btn, card, input } from "./styles";
 
@@ -17,6 +19,13 @@ function previousOf(radar: RadarSource[], cur: RadarSource | null): RadarSource 
   const next = radar.slice(radar.indexOf(cur) + 1).find(r => r.kind === cur.kind);
   return next && next.axes.length === cur.axes.length && next.axes.every((a, i) => a.label === cur.axes[i].label) ? next : null;
 }
+
+type Tab = "sheet" | "eval" | "late" | ManageSection;
+// แท็บแรกรวบรวมข้อมูลอย่างเดียว การกรอกทั้งหมดอยู่ในแท็บถัดไป
+const TABS: [Tab, string][] = [
+  ["sheet", "ประวัติรายบุคคล"], ["eval", "คะแนนประเมินประจำปี"], ["late", "นาทีมาสาย"],
+  ["committee", "คณะกรรมการ"], ["warning", "การตักเตือน"], ["skill", "คะแนนทักษะ"],
+];
 
 function EmployeePicker({ employees, value, onPick }: { employees: EmployeeOption[]; value: number | null; onPick: (id: number) => void }) {
   const [q, setQ] = useState("");
@@ -60,7 +69,7 @@ function EmployeePicker({ employees, value, onPick }: { employees: EmployeeOptio
 export default function EmployeeHistoryPage() {
   const { user } = useAuth();
   const allowed = !!user && ["hr", "deputyHR", "admin"].includes(user.role);
-  const [tab, setTab] = useState<"sheet" | "late">("sheet");
+  const [tab, setTab] = useState<Tab>("sheet");
   const [employees, setEmployees] = useState<EmployeeOption[]>([]);
   const [empId, setEmpId] = useState<number | null>(null);
   const [year, setYear] = useState(currentYearBE());
@@ -68,6 +77,8 @@ export default function EmployeeHistoryPage() {
   const [radarKey, setRadarKey] = useState("");
   const [error, setError] = useState("");
   const reqRef = useRef(0);
+  const [dirty, setDirty] = useState(false);
+  const grid = tab === "eval" || tab === "late";   // กรอกเป็นตารางหลายคน ไม่ต้องเลือกพนักงาน
 
   useEffect(() => {
     if (!allowed) return;
@@ -82,8 +93,8 @@ export default function EmployeeHistoryPage() {
       if (req === reqRef.current) { setData(d); setError(""); }
     } catch (e) { if (req === reqRef.current) setError(errText(e)); }
   }, [empId]);
-  // โหลดใหม่เมื่อกลับมาจากแท็บบันทึกมาสายด้วย
-  useEffect(() => { if (tab === "sheet") void load(); }, [load, tab]);
+  // โหลดใหม่เมื่อกลับมาจากแท็บที่กรอกเป็นตารางด้วย
+  useEffect(() => { if (!grid) void load(); }, [load, grid]);
 
   if (!allowed) return <PageLayout title="ประวัติพนักงาน"><div style={card}>เมนูนี้เปิดให้เฉพาะฝ่ายบุคคลและผู้ดูแลระบบ</div></PageLayout>;
 
@@ -93,6 +104,11 @@ export default function EmployeeHistoryPage() {
     ...Array.from({ length: 6 }, (_, i) => thisYear - i), year,
     ...(data ? [...data.late.map(l => l.year_be), ...data.committees.map(c => c.year_be), ...data.training.map(t => yearBE(t.course_date) ?? thisYear)] : []),
   ])].sort((a, b) => b - a);
+
+  const training = (data?.training ?? []).filter(t => yearBE(t.course_date) === year);
+  const openTab = (t: Tab) => {
+    if (t !== tab && (!dirty || window.confirm("มีข้อมูลที่ยังไม่ได้บันทึก ออกจากหน้านี้โดยไม่บันทึก?"))) { setTab(t); setError(""); }
+  };
 
   const print = () => {
     const old = document.title;
@@ -104,36 +120,48 @@ export default function EmployeeHistoryPage() {
   return (
     <PageLayout title="ประวัติพนักงาน">
       <style>{SHEET_CSS}</style>
-      <div style={{ display: "flex", gap: 6, marginBottom: 16 }}>
-        {([["sheet", "ประวัติรายบุคคล"], ["late", "บันทึกนาทีมาสาย"]] as const).map(([k, label]) => (
-          <button key={k} onClick={() => setTab(k)} style={btn(tab === k ? "primary" : "ghost")}>{label}</button>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 16 }}>
+        {TABS.map(([k, label]) => (
+          <button key={k} aria-pressed={tab === k} onClick={() => openTab(k)} style={btn(tab === k ? "primary" : "ghost")}>{label}</button>
         ))}
       </div>
 
       {error && <div role="alert" style={{ background: "#fef2f2", color: "#b91c1c", border: "1px solid #fecaca", borderRadius: 8, padding: "10px 14px", fontSize: 13, marginBottom: 14 }}>{error}</div>}
 
-      {tab === "late" ? <LateEntryTab employees={employees} /> : <>
+      {tab === "eval" ? <EvalEntryTab employees={employees} onDirty={setDirty} /> : tab === "late" ? <LateEntryTab employees={employees} onDirty={setDirty} /> : <>
         <div style={{ ...card, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 20 }}>
           <EmployeePicker employees={employees} value={empId} onPick={id => { if (id !== empId) { setEmpId(id); setData(null); setRadarKey(""); } }} />
-          <select aria-label="ปี พ.ศ." value={year} onChange={e => { setYear(Number(e.target.value)); setRadarKey(""); }} style={input}>
+          {tab !== "warning" && <select aria-label="ปี พ.ศ." value={year} onChange={e => { setYear(Number(e.target.value)); setRadarKey(""); }} style={input}>
             {years.map(y => <option key={y} value={y}>ปี {y}</option>)}
-          </select>
-          {data && data.radar.length > 1 && (
+          </select>}
+          {tab === "sheet" && data && data.radar.length > 1 && (
             <select aria-label="แหล่งคะแนนเรดาร์" value={radar?.key ?? ""} onChange={e => setRadarKey(e.target.value)} style={{ ...input, maxWidth: 260 }}>
               {!radar && <option value="">เลือกคะแนนเรดาร์</option>}
               {data.radar.map(r => <option key={r.key} value={r.key}>เรดาร์: {r.label}</option>)}
             </select>
           )}
-          <button style={{ ...btn("primary"), opacity: data ? 1 : 0.5 }} disabled={!data} onClick={print}>พิมพ์ / บันทึก PDF</button>
+          {tab === "sheet" && <button style={{ ...btn("primary"), opacity: data ? 1 : 0.5 }} disabled={!data} onClick={print}>พิมพ์ / บันทึก PDF</button>}
         </div>
 
         {empId === null ? (
-          <div style={{ ...card, textAlign: "center", color: "#64748b", padding: "48px 20px", fontSize: 14 }}>เลือกพนักงานเพื่อดูประวัติสรุป 1 หน้า</div>
+          <div style={{ ...card, textAlign: "center", color: "#64748b", padding: "48px 20px", fontSize: 14 }}>{tab === "sheet" ? "เลือกพนักงานเพื่อดูประวัติสรุป 1 หน้า" : "เลือกพนักงานที่ต้องการกรอกข้อมูล"}</div>
         ) : !data ? (
           !error && <div style={{ textAlign: "center", color: "#64748b", padding: 48 }}>กำลังโหลด…</div>
+        ) : tab !== "sheet" ? (
+          <ManagePanel key={data.employee.id} section={tab} data={data} year={year} onChanged={load} />
         ) : <>
           <HistorySheet data={data} year={year} radar={radar} previous={previousOf(data.radar, radar)} printedBy={user.full_name} />
-          <ManagePanel key={data.employee.id} data={data} year={year} onChanged={load} />
+          {training.length > MAX_TRAIN && (
+            <section style={{ ...card, maxWidth: 794, margin: "20px auto 0", boxSizing: "border-box" }}>
+              <div style={{ fontWeight: 700, fontSize: 14, color: "#0a2463", marginBottom: 6 }}>การอบรมทั้งหมด ปี {year} ({training.length})</div>
+              {training.map(t => (
+                <div key={t.id} style={{ padding: "6px 0", borderBottom: "1px solid #f1f5f9", fontSize: 13, overflowWrap: "anywhere" }}>
+                  {t.is_trainer && <b>[วิทยากร] </b>}{t.course}
+                  <div style={{ color: "#64748b", fontSize: 12 }}>{formatThaiDate(t.course_date)} · {t.hours === null ? "ไม่ได้ระบุเวลา" : `${fmtNum(t.hours)} ชม.`}</div>
+                </div>
+              ))}
+            </section>
+          )}
         </>}
       </>}
     </PageLayout>

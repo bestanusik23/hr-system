@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { formatThaiDate } from "../../utils/date";
-import { api, errText, fmtNum, yearBE, type History } from "./historyApi";
+import { api, errText, type History } from "./historyApi";
 import { btn, card, input } from "./styles";
 
 const LEVELS = ["ตักเตือนด้วยวาจา", "ตักเตือนเป็นลายลักษณ์อักษร", "พักงาน"];
@@ -26,7 +26,10 @@ function Row({ children, onDelete, label }: { children: ReactNode; onDelete?: ()
   );
 }
 
-export default function ManagePanel({ data, year, onChanged }: { data: History; year: number; onChanged: () => Promise<void> }) {
+export type ManageSection = "committee" | "warning" | "skill";
+
+/** แบบกรอกข้อมูลของพนักงาน 1 คน แสดงทีละหัวข้อตามแท็บ */
+export default function ManagePanel({ section, data, year, onChanged }: { section: ManageSection; data: History; year: number; onChanged: () => Promise<void> }) {
   const empId = data.employee.id;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -60,15 +63,10 @@ export default function ManagePanel({ data, year, onChanged }: { data: History; 
     if (skills.some(s => !s.skill.trim() || s.score.trim() === "")) { setError("กรอกชื่อทักษะและคะแนน 0–5 ให้ครบทุกข้อ"); return; }
     void run(() => api("/skills", "PUT", { employee_id: empId, year_be: year, skills: skills.map(s => ({ skill: s.skill, score: Number(s.score) })) }));
   };
-  const training = data.training.filter(t => yearBE(t.course_date) === year);
-
   return (
-    <div style={{ marginTop: 28 }}>
-      <h2 style={{ fontSize: 16, color: "#0a2463", margin: "0 0 12px" }}>จัดการข้อมูลประวัติ</h2>
+    <div style={{ maxWidth: 760 }}>
       {error && <div role="alert" style={{ background: "#fef2f2", color: "#b91c1c", border: "1px solid #fecaca", borderRadius: 8, padding: "9px 14px", fontSize: 13, marginBottom: 12 }}>{error}</div>}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 380px), 1fr))", gap: 16, alignItems: "start" }}>
-
-        <Section title={`คะแนนทักษะ ปี ${year}`} hint="ใช้วาดแผนภูมิเรดาร์ เต็ม 5 คะแนน เมื่อยังไม่มีผลประเมินประจำปีในระบบ">
+        {section === "skill" && <Section title={`คะแนนทักษะ ปี ${year}`} hint="เต็ม 5 คะแนน ใช้วาดแผนภูมิเรดาร์เมื่อปีนั้นยังไม่มีคะแนนประเมินประจำปี ถ้ามีทั้งสองอย่าง เลือกแหล่งคะแนนได้ที่หน้าประวัติรายบุคคล">
           {skills.map((s, i) => (
             <div key={i} style={{ display: "flex", gap: 8, marginBottom: 7 }}>
               <input aria-label={`ชื่อทักษะข้อ ${i + 1}`} value={s.skill} style={{ ...input, flex: 1, minWidth: 0 }}
@@ -85,9 +83,10 @@ export default function ManagePanel({ data, year, onChanged }: { data: History; 
             {saved && <button style={{ ...btn("ghost"), color: "#b91c1c" }} disabled={busy}
               onClick={() => { if (window.confirm(`ลบคะแนนทักษะทั้งหมดของปี ${year}?`)) void run(() => api("/skills", "PUT", { employee_id: empId, year_be: year, skills: [] })); }}>ลบคะแนนปีนี้</button>}
           </div>
-        </Section>
+        </Section>}
 
-        <Section title="คณะกรรมการประจำปี" hint={`รายการใหม่จะบันทึกเป็นปี ${year}`}>
+        {section === "committee" && <Section title="คณะกรรมการประจำปี" hint={`รายการใหม่จะบันทึกเป็นปี ${year}`}>
+          {data.committees.length === 0 && <div style={{ fontSize: 13, color: "#64748b" }}>ยังไม่มีรายการ</div>}
           {data.committees.map(c => (
             <Row key={c.id} label={c.committee} onDelete={() => del(`/committees?id=${c.id}`, c.committee)}>
               <b>{c.year_be}</b> {c.committee}{c.role && <span style={{ color: "#64748b" }}> · {c.role}</span>}
@@ -99,9 +98,10 @@ export default function ManagePanel({ data, year, onChanged }: { data: History; 
             <button style={btn("primary")} disabled={busy || !committee.trim()}
               onClick={() => run(() => api("/committees", "POST", { employee_id: empId, year_be: year, committee, role }), () => { setCommittee(""); setRole(""); })}>เพิ่ม</button>
           </div>
-        </Section>
+        </Section>}
 
-        <Section title="การได้รับการตักเตือน">
+        {section === "warning" && <Section title="การได้รับการตักเตือน">
+          {data.warnings.length === 0 && <div style={{ fontSize: 13, color: "#64748b" }}>ยังไม่มีรายการ</div>}
           {data.warnings.map(w => (
             <Row key={w.id} label={w.reason} onDelete={() => del(`/warnings?id=${w.id}`, `${w.level} ${formatThaiDate(w.warn_date)}`)}>
               <b>{formatThaiDate(w.warn_date)}</b> {w.level}<div style={{ color: "#475569" }}>{w.reason}</div>
@@ -116,20 +116,7 @@ export default function ManagePanel({ data, year, onChanged }: { data: History; 
             <button style={btn("primary")} disabled={busy || !warnDate || !reason.trim()}
               onClick={() => run(() => api("/warnings", "POST", { employee_id: empId, warn_date: warnDate, level, reason }), () => { setWarnDate(""); setReason(""); })}>เพิ่ม</button>
           </div>
-        </Section>
-
-        <Section title={`การอบรมทั้งหมด ปี ${year} (${training.length})`} hint="ดึงจากระบบฝึกอบรมเฉพาะหลักสูตรที่เช็คชื่อแล้ว ชั่วโมงคิดจากเวลาเริ่มถึงเวลาเลิก">
-          {training.length === 0 && <div style={{ fontSize: 13, color: "#64748b" }}>ไม่มีการอบรมในปีนี้</div>}
-          <div style={{ maxHeight: 260, overflowY: "auto" }}>
-            {training.map(t => (
-              <Row key={t.id} label={t.course}>
-                {t.is_trainer && <b>[วิทยากร] </b>}{t.course}
-                <div style={{ color: "#64748b", fontSize: 12 }}>{formatThaiDate(t.course_date)} · {t.hours === null ? "ไม่ได้ระบุเวลา" : `${fmtNum(t.hours)} ชม.`}</div>
-              </Row>
-            ))}
-          </div>
-        </Section>
-      </div>
+        </Section>}
     </div>
   );
 }

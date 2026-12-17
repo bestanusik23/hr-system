@@ -1,6 +1,6 @@
 export interface EmployeeOption {
   id: number; emp_code: string | null; full_name: string; position: string | null;
-  emp_status: string; resign_date: string | null; department_name: string | null;
+  emp_status: string; resign_date: string | null; department_name: string | null; job_level: number | null;
 }
 export interface Employee {
   id: number; emp_code: string | null; full_name: string; position: string | null; start_date: string | null;

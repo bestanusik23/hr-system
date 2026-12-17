@@ -6,7 +6,7 @@ import { btn, card, input } from "./styles";
 
 type Values = Record<number, string>;
 
-export default function LateEntryTab({ employees }: { employees: EmployeeOption[] }) {
+export default function LateEntryTab({ employees, onDirty }: { employees: EmployeeOption[]; onDirty: (dirty: boolean) => void }) {
   const [year, setYear] = useState(currentYearBE());
   const [month, setMonth] = useState(new Date().getMonth() + 1);
   const [saved, setSaved] = useState<Values>({});
@@ -41,6 +41,8 @@ export default function LateEntryTab({ employees }: { employees: EmployeeOption[
   const shown = staff.filter(e => !s || [e.full_name, e.emp_code, e.department_name].some(t => t?.toLowerCase().includes(s)));
 
   const changed = [...new Set([...Object.keys(values), ...Object.keys(saved)])].map(Number).filter(id => (values[id] ?? "") !== (saved[id] ?? ""));
+  const dirty = changed.length > 0;
+  useEffect(() => { onDirty(dirty); return () => onDirty(false); }, [dirty, onDirty]);
   const leaveOk = () => changed.length === 0 || window.confirm(`มี ${changed.length} รายการที่ยังไม่ได้บันทึก เปลี่ยนเดือนโดยไม่บันทึก?`);
 
   const save = async () => {
