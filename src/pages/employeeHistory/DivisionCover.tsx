@@ -111,7 +111,7 @@ export default function DivisionCover({ division, year, evals, staff }: {
         {[
           { name: "", title: "รองผู้อำนวยการฝ่าย" },
           { name: "นายอนุสิกข์ ทองแผ่น", title: "รองผู้อำนวยการฝ่ายบริหารค่าตอบแทนและพัฒนาคุณภาพ" },
-          { name: "", title: "ผู้อำนวยการโรงพยาบาล" },
+          { name: "นายแพทย์วัชระ เตชะธีราวัฒน์", title: "ผู้อำนวยการโรงพยาบาล" },
         ].map((s, i) => (
           <div key={i}>
             <div style={{ marginTop: 18, borderBottom: "1px dotted #64748b", textAlign: "left", color: "#64748b" }}>ลงชื่อ</div>
