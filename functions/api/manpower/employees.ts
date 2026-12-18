@@ -41,6 +41,9 @@ export const onRequestGet: PagesFunction<Env> = async (ctx) => {
     sql += " AND e.division_id = ?"; params.push(Number(divId));
   }
 
+  // ?department_id=none — คนที่ยังไม่ได้ระบุแผนก (ใช้ร่วมกับตัวกรองฝ่ายได้)
+  if (url.searchParams.get("department_id") === "none") sql += " AND e.department_id IS NULL";
+
   if (q) {
     sql += ` AND (e.full_name LIKE ? OR e.emp_code LIKE ? OR e.position LIKE ?
               OR e.license_number LIKE ? OR e.car_plate_1 LIKE ? OR e.car_plate_2 LIKE ?

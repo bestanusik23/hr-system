@@ -4,6 +4,34 @@ import { tenure, formatThaiDate } from "../../utils/date";
 import MasterEmployeeForm, { type MasterEmployee } from "./MasterEmployeeForm";
 
 interface Division { id: number; name: string; }
+interface Department { id: number; division_id: number | null; name: string; }
+
+// เดาแผนกจากตำแหน่ง — เลือกเฉพาะแผนกในฝ่ายของคนนั้น ; ชื่อแผนกที่ปรากฏในตำแหน่งตรง ๆ ใช้ได้เลย
+// ที่เหลือใช้คำสำคัญ (ระบบแค่เดา ผู้ใช้ตรวจและแก้ก่อนบันทึกเสมอ)
+const POSITION_DEPT_HINTS: [RegExp, RegExp][] = [
+  [/ขับรถ/, /การแพทย์ฉุกเฉิน/], [/ผู้ป่วยใน|เวรตรวจการ/, /^IPD$/], [/อุบัติเหตุ|ฉุกเฉิน/, /ฉุกเฉินและอุบัติเหตุ/],
+  [/ตรวจสุขภาพ|sleep/i, /ศูนย์สุขภาพ/], [/ผู้ป่วยนอก/, /ผู้ป่วยนอก/], [/จ่ายกลาง/, /หน่วยจ่ายกลาง/], [/เครื่องมือแพทย์/, /เครื่องมือแพทย์/],
+  [/เภสัช/, /เภสัชกรรม/], [/กายภาพ/, /กายภาพบำบัด/], [/เทคนิคการแพทย์/, /เทคนิคการแพทย์/], [/นักรังสีเทคนิค/, /รังสีเทคนิค/],
+  [/รังสีรักษา|ฟิสิกส์การแพทย์/, /รังสีรักษา/], [/มะเร็ง|เคมีบำบัด/, /เคมีบำบัด/],
+  [/สินทรัพย์/, /สินทรัพย์/], [/บัญชี(?!แพทย์)/, /^บัญชี$/], [/จัดซื้อ|พัสดุ/, /จัดซื้อ/], [/การเงิน|บัญชีแพทย์/, /^การเงิน$/],
+  [/ทรัพยากรบุคคล/, /ทรัพยากรบุคคล/], [/พัฒนาคุณภาพ/, /พัฒนาคุณภาพ/],
+  [/ต้อนรับ/, /ต้อนรับและบริการ/], [/ขาย|การตลาด/, /ขายและการตลาด/], [/ประชาสัมพันธ์|ลูกค้าสัมพันธ์/, /ประชาสัมพันธ์/], [/เวรเปล/, /เวรเปล/],
+  [/แม่บ้าน|รักษาความสะอาด/, /แม่บ้าน/], [/โภชนา/, /โภชนาการ/], [/ซักฟอก/, /ซักฟอก/], [/ซ่อมบำรุง/, /ซ่อมบำรุง/], [/ยานยนต/, /ยานยนต์/],
+  [/ธุรการ|เลขานุการ/, /เลขานุการและธุรการ/], [/สารสนเทศ/, /เทคโนโลยีสารสนเทศ/], [/ทบทวน|ประสานสิทธิ/, /ทบทวนทรัพยากร/], [/ประสานงานแพทย์/, /ประสานงานแพทย์/],
+];
+
+function suggestDepartmentId(position: string, divisionId: number | null, departments: Department[]): number | "" {
+  const mine = departments.filter(d => d.division_id === divisionId);
+  if (!divisionId || mine.length === 0 || /รองผู้อำนวยการ|ผู้อำนวยการฝ่าย/.test(position)) return "";
+  const direct = mine.find(d => position.includes(d.name));
+  if (direct) return direct.id;
+  for (const [pos, dept] of POSITION_DEPT_HINTS) {
+    if (!pos.test(position)) continue;
+    const m = mine.find(d => dept.test(d.name));
+    if (m) return m.id;
+  }
+  return "";
+}
 
 // Keyword → candidate substrings to look for in the real division names (fetched live from
 // /api/eval/org, not hardcoded IDs — the actual division list/IDs can differ from any static
@@ -52,6 +80,10 @@ export default function MasterList({ onChanged }: { onChanged: () => void }) {
   const { user } = useAuth();
   const [rows, setRows]       = useState<MasterEmployee[]>([]);
   const [divisions, setDivs]  = useState<Division[]>([]);
+  const [departments, setDepts] = useState<Department[]>([]);
+  const [noDept, setNoDept]   = useState(false);
+  const [deptAssignOpen, setDeptAssignOpen] = useState(false);
+  const [deptPicks, setDeptPicks] = useState<Record<number, number | "">>({});
   const [loading, setLoading] = useState(true);
   const [q, setQ]             = useState("");
   const [status, setStatus]   = useState("");
@@ -76,6 +108,7 @@ export default function MasterList({ onChanged }: { onChanged: () => void }) {
       const params = new URLSearchParams();
       if (status) params.set("status", status);
       if (divId)  params.set("division_id", divId);
+      if (noDept) params.set("department_id", "none");
       if (q.trim()) params.set("q", q.trim());
       const r = await fetch(`/api/manpower/employees?${params}`);
       const d = await r.json() as { ok?: boolean; employees: MasterEmployee[]; error?: string };
@@ -89,9 +122,9 @@ export default function MasterList({ onChanged }: { onChanged: () => void }) {
 
   useEffect(() => {
     fetch("/api/eval/org").then(r => r.json())
-      .then((d: { divisions: Division[] }) => setDivs(d.divisions ?? []));
+      .then((d: { divisions: Division[]; departments?: Department[] }) => { setDivs(d.divisions ?? []); setDepts(d.departments ?? []); });
   }, []);
-  useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [q, status, divId]);
+  useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [q, status, divId, noDept]);
 
   async function doDelete() {
     if (!confirmDel) return;
@@ -109,6 +142,40 @@ export default function MasterList({ onChanged }: { onChanged: () => void }) {
     setSuggestions(initial);
     setBulkErr("");
     setAutoAssignOpen(true);
+  }
+
+  function openDeptAssign() {
+    const initial: Record<number, number | ""> = {};
+    for (const e of rows) initial[e.id] = suggestDepartmentId(e.position ?? "", e.division_id, departments);
+    setDeptPicks(initial);
+    setBulkErr("");
+    setDeptAssignOpen(true);
+  }
+
+  async function saveDeptAssign() {
+    const entries = Object.entries(deptPicks).filter(([, v]) => v !== "");
+    if (entries.length === 0) { setBulkErr("ยังไม่ได้เลือกแผนกให้ใครเลย"); return; }
+    setSavingBulk(true); setBulkErr("");
+    setBulkProgress({ done: 0, total: entries.length });
+    let failed = 0;
+    for (let i = 0; i < entries.length; i++) {
+      const [empId, department_id] = entries[i];
+      try {
+        const r = await fetch(`/api/manpower/employees/${empId}`, {
+          method: "PATCH", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ department_id }),
+        });
+        const d = await r.json() as { ok: boolean };
+        if (!d.ok) failed++;
+      } catch {
+        failed++;
+      }
+      setBulkProgress({ done: i + 1, total: entries.length });
+    }
+    setSavingBulk(false);
+    if (failed > 0) { setBulkErr(`บันทึกไม่สำเร็จ ${failed} รายการ จากทั้งหมด ${entries.length} รายการ`); }
+    else { setDeptAssignOpen(false); }
+    load(); onChanged();
   }
 
   async function saveAutoAssign() {
@@ -153,6 +220,11 @@ export default function MasterList({ onChanged }: { onChanged: () => void }) {
           <option value="none" style={{ color: "#dc2626" }}>⚠ ไม่ระบุฝ่าย</option>
           {divisions.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
         </select>
+        <button onClick={() => setNoDept(v => !v)} aria-pressed={noDept} style={{
+          padding: "7px 14px", borderRadius: 20, border: "1.5px solid", fontFamily: "inherit", fontSize: 12, cursor: "pointer",
+          borderColor: noDept ? "#dc2626" : "#e2e8f0", background: noDept ? "#dc2626" : "#fff", color: noDept ? "#fff" : "#dc2626",
+          fontWeight: noDept ? 700 : 400,
+        }}>⚠ ไม่ระบุแผนก</button>
         <div style={{ display: "flex", gap: 6 }}>
           {STATUS_FILTERS.map(([k, v]) => (
             <button key={k} onClick={() => setStatus(k)} style={{
@@ -169,6 +241,13 @@ export default function MasterList({ onChanged }: { onChanged: () => void }) {
             style={{ padding: "8px 16px", borderRadius: 10, border: "none", background: "#7c3aed",
               color: "#fff", fontWeight: 700, fontSize: 12.5, cursor: "pointer", fontFamily: "inherit" }}>
             🪄 เดาฝ่ายจากตำแหน่งอัตโนมัติ
+          </button>
+        )}
+        {canEdit && noDept && rows.length > 0 && (
+          <button onClick={openDeptAssign}
+            style={{ padding: "8px 16px", borderRadius: 10, border: "none", background: "#0891b2",
+              color: "#fff", fontWeight: 700, fontSize: 12.5, cursor: "pointer", fontFamily: "inherit" }}>
+            🏷️ ระบุแผนกหลายคน
           </button>
         )}
         <span style={{ fontSize: 13, color: "#94a3b8", marginLeft: "auto" }}>{rows.length} คน</span>
@@ -279,6 +358,79 @@ export default function MasterList({ onChanged }: { onChanged: () => void }) {
                   background: "#dc2626", color: "#fff", fontWeight: 700, fontSize: 14,
                   cursor: deleting ? "not-allowed" : "pointer", fontFamily: "inherit", opacity: deleting ? 0.7 : 1 }}>
                 {deleting ? "กำลังลบ…" : "ยืนยันลบ"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {deptAssignOpen && (
+        <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)",
+          display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: 20 }}>
+          <div style={{ background: "#fff", borderRadius: 16, padding: "24px 28px", maxWidth: 820, width: "100%",
+            maxHeight: "85vh", display: "flex", flexDirection: "column",
+            boxShadow: "0 24px 64px rgba(0,0,0,0.2)" }}>
+            <div style={{ fontWeight: 800, fontSize: 16, marginBottom: 4 }}>🏷️ ระบุแผนกหลายคน</div>
+            <div style={{ fontSize: 12.5, color: "#64748b", marginBottom: 16 }}>
+              ระบบเดาแผนกจากตำแหน่งไว้ให้บางคน ตรวจและแก้ก่อนบันทึก · คนที่เว้นว่างจะไม่ถูกเปลี่ยน ({rows.length} คน ·
+              เลือกแล้ว {Object.values(deptPicks).filter(v => v !== "").length} คน)
+            </div>
+            <div style={{ overflowY: "auto", flex: 1, border: "1px solid #e2e8f0", borderRadius: 10 }}>
+              <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                <thead>
+                  <tr style={{ background: "#f8fafc", position: "sticky", top: 0 }}>
+                    <th style={th}>ชื่อ</th>
+                    <th style={th}>ตำแหน่ง</th>
+                    <th style={th}>ฝ่าย</th>
+                    <th style={th}>แผนก</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map(e => {
+                    const opts = departments.filter(d => d.division_id === e.division_id);
+                    return (
+                      <tr key={e.id} style={{ borderTop: "1px solid #f1f5f9" }}>
+                        <td style={td}>{e.full_name}</td>
+                        <td style={{ ...td, whiteSpace: "normal" }}>{e.position || "-"}</td>
+                        <td style={{ ...td, whiteSpace: "normal", color: "#64748b" }}>{e.division_name ?? "—"}</td>
+                        <td style={{ ...td, whiteSpace: "normal", minWidth: 180 }}>
+                          {opts.length === 0 ? <span style={{ fontSize: 12, color: "#dc2626" }}>{e.division_id ? "ฝ่ายนี้ยังไม่มีแผนก" : "ระบุฝ่ายก่อน"}</span> : (
+                            <select value={deptPicks[e.id] ?? ""}
+                              onChange={ev => setDeptPicks(prev => ({ ...prev, [e.id]: ev.target.value ? Number(ev.target.value) : "" }))}
+                              style={{ padding: "6px 10px", borderRadius: 8, border: "1.5px solid #e2e8f0",
+                                fontSize: 12.5, fontFamily: "inherit", background: "#fff", cursor: "pointer", width: "100%" }}>
+                              <option value="">-- ไม่เปลี่ยน --</option>
+                              {opts.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+                            </select>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            {bulkErr && (
+              <div style={{ background: "#fee2e2", border: "1px solid #fecaca", borderRadius: 8,
+                padding: "10px 14px", fontSize: 13, color: "#dc2626", marginTop: 14 }}>{bulkErr}</div>
+            )}
+            {bulkProgress && savingBulk && (
+              <div style={{ fontSize: 12.5, color: "#64748b", marginTop: 10 }}>
+                กำลังบันทึก {bulkProgress.done} / {bulkProgress.total}
+              </div>
+            )}
+            <div style={{ display: "flex", gap: 10, marginTop: 16 }}>
+              <button onClick={() => setDeptAssignOpen(false)} disabled={savingBulk}
+                style={{ flex: 1, padding: "11px 0", borderRadius: 9, border: "1.5px solid #e2e8f0",
+                  background: "#fff", color: "#64748b", fontWeight: 700, fontSize: 14,
+                  cursor: savingBulk ? "not-allowed" : "pointer", fontFamily: "inherit" }}>
+                ยกเลิก
+              </button>
+              <button onClick={saveDeptAssign} disabled={savingBulk}
+                style={{ flex: 1, padding: "11px 0", borderRadius: 9, border: "none",
+                  background: "#0891b2", color: "#fff", fontWeight: 700, fontSize: 14,
+                  cursor: savingBulk ? "not-allowed" : "pointer", fontFamily: "inherit", opacity: savingBulk ? 0.7 : 1 }}>
+                {savingBulk ? "กำลังบันทึก…" : "บันทึกที่เลือก"}
               </button>
             </div>
           </div>
