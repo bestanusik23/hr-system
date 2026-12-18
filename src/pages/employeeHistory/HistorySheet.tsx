@@ -283,8 +283,8 @@ export default function HistorySheet({ data, year, radar, previous, printedBy }:
       </div>
 
       <div className="muted" style={{ marginTop: 14, paddingTop: 6, borderTop: "1px solid #dfe5f0", display: "flex", justifyContent: "space-between", gap: 12, fontSize: 10 }}>
-        <span>เอกสารลับ ใช้ภายในฝ่ายทรัพยากรบุคคลเท่านั้น</span>
-        <span>ออกโดย {printedBy} · {formatThaiDate(new Date().toISOString())}</span>
+        <span>พัฒนาโดย ฝ่ายบริหารค่าตอบแทนและพัฒนาคุณภาพ</span>
+        <span>ออกโดย นายอนุสิกข์ ทองแผ่น รองผู้อำนวยการฝ่ายบริหารค่าตอบแทนและพัฒนาคุณภาพ · {formatThaiDate(new Date().toISOString())}</span>
       </div>
     </div>
   );
