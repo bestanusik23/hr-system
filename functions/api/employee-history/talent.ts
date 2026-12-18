@@ -1,3 +1,4 @@
+// รองผู้อำนวยการฝ่าย/ผู้อำนวยการฝ่ายที่ไม่มีแผนก แสดงเป็น "ฝ่ายบริหาร" ในรายงานของฝ่ายนั้น
 import type { Env } from "../../lib/types";
 import { historyUser, fail, validYear, NOT_DOCTOR_SQL, shortCategory } from "../../lib/employeeHistory";
 
@@ -10,7 +11,7 @@ export const onRequestGet: PagesFunction<Env> = async (ctx) => {
   if (!validYear(year)) return fail("ระบุปี พ.ศ. ให้ถูกต้อง");
 
   const rows = (await ctx.env.HR_DB.prepare(`
-    SELECT e.id, e.emp_code, e.full_name, e.position, e.emp_status, d.name AS department_name, dv.name AS division_name,
+    SELECT e.id, e.emp_code, e.full_name, e.position, e.emp_status, COALESCE(d.name, CASE WHEN e.position LIKE '%รองผู้อำนวยการ%' OR e.position LIKE '%ผู้อำนวยการฝ่าย%' THEN 'ฝ่ายบริหาร' END) AS department_name, dv.name AS division_name,
            s.level_group, s.scores_json, s.total, s.grade,
            (SELECT COUNT(*) FROM employee_committees c WHERE c.employee_id = e.id AND c.year_be = s.year_be) AS committees,
            (SELECT COUNT(*) FROM employee_warnings w WHERE w.employee_id = e.id
@@ -30,7 +31,7 @@ export const onRequestGet: PagesFunction<Env> = async (ctx) => {
   // จำนวนพนักงานที่ต้องประเมินแต่ละแผนก (ไว้เทียบว่าประเมินครบหรือยัง) — เกณฑ์เดียวกับรอบประเมินประจำปี:
   // บรรจุแล้ว (ไม่ใช่ทดลองงาน ไม่ลาออก) ไม่รวมแพทย์ Part time และรายชื่อเฉพาะประเมิน
   const staff = (await ctx.env.HR_DB.prepare(`
-    SELECT e.id, e.full_name, e.emp_status, d.name AS department_name, dv.name AS division_name
+    SELECT e.id, e.full_name, e.emp_status, COALESCE(d.name, CASE WHEN e.position LIKE '%รองผู้อำนวยการ%' OR e.position LIKE '%ผู้อำนวยการฝ่าย%' THEN 'ฝ่ายบริหาร' END) AS department_name, dv.name AS division_name
     FROM employees e
     LEFT JOIN departments d ON d.id = e.department_id
     LEFT JOIN divisions dv ON dv.id = e.division_id
