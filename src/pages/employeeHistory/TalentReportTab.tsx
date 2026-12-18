@@ -19,28 +19,31 @@ const CSS = `
   @media print { .eh-talent { break-inside: auto; } }
 `;
 
-const S = 130, A = 26, B = 104;
-const pos = (v: number) => v < LOW ? v / LOW * A : v < HIGH ? A + (v - LOW) / (HIGH - LOW) * (B - A) : B + Math.min(1, (v - HIGH) / (100 - HIGH)) * (S - B);
+const GRADES = ["A", "B+", "B", "C+", "C", "D"];
+const GRADE_COLOR: Record<string, string> = { A: "#15803d", "B+": "#16a34a", B: "#0038C6", "C+": "#3b82f6", C: "#d97706", D: "#dc2626" };
 
-function Grid({ items }: { items: { t: Talent; name: string }[] }) {
+/** แถบสัดส่วน 100% แต่ละช่องบอกจำนวนคนและร้อยละ — ช่องที่ไม่มีคนไม่แสดงในแถบแต่ยังอยู่ในคำอธิบาย */
+function ShareBar({ title, parts }: { title: string; parts: { label: string; n: number; color: string; text?: string }[] }) {
+  const total = parts.reduce((a, p) => a + p.n, 0);
+  const pct = (n: number) => total ? Math.round(n / total * 100) : 0;
   return (
-    <svg viewBox="0 0 150 150" width={170} height={170} role="img" aria-label="ตารางผลงานกับทักษะของพนักงาน">
-      <rect x={20} y={0} width={S} height={S} fill="#f6f8fc" stroke="#e3e8f2" />
-      <rect x={20 + B} y={0} width={S - B} height={A} fill="#dcfce7" />
-      <rect x={20 + A} y={0} width={B - A} height={A} fill="#e0e7ff" />
-      <rect x={20} y={0} width={A} height={S} fill="#fee2e2" />
-      <rect x={20} y={B} width={S} height={S - B} fill="#fee2e2" />
-      {[A, B].map(v => <g key={v} stroke="#cbd5e1" strokeDasharray="2 2">
-        <line x1={20 + v} y1={0} x2={20 + v} y2={S} /><line x1={20} y1={v} x2={20 + S} y2={v} />
-      </g>)}
-      {items.map(({ t, name }, i) => (
-        <circle key={i} cx={20 + pos(t.perf)} cy={S - pos(t.comp)} r={3.5} fill={TALENT[t.key].fg} fillOpacity={0.75} stroke="#fff" strokeWidth={0.8}>
-          <title>{`${name}: ผลงาน ${t.perf}% ทักษะ ${t.comp}%`}</title>
-        </circle>
-      ))}
-      <text x={85} y={146} textAnchor="middle" fontSize={11} fill="#64748b">ผลงาน →</text>
-      <text x={10} y={65} textAnchor="middle" fontSize={11} fill="#64748b" transform="rotate(-90 10 65)">ทักษะ →</text>
-    </svg>
+    <div style={{ marginTop: 8 }}>
+      <div style={{ fontWeight: 600, color: "#0a2463", fontSize: 11.5, marginBottom: 3 }}>{title}</div>
+      <div style={{ display: "flex", height: 22, borderRadius: 4, overflow: "hidden", background: "#eef2f7" }}>
+        {parts.filter(p => p.n > 0).map(p => (
+          <div key={p.label} title={`${p.label}: ${p.n} คน`} style={{ width: `${p.n / total * 100}%`, background: p.color, color: p.text ?? "#fff",
+            display: "flex", alignItems: "center", justifyContent: "center", fontSize: 10.5, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden" }}>
+            {pct(p.n) >= 8 ? `${p.n} (${pct(p.n)}%)` : p.n}
+          </div>
+        ))}
+      </div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "2px 14px", marginTop: 3, fontSize: 10.5, color: "#475569" }}>
+        {parts.map(p => (
+          <span key={p.label}><span style={{ display: "inline-block", width: 9, height: 9, borderRadius: 2, background: p.color, marginRight: 4, verticalAlign: -1 }} />
+            {p.label} <b>{p.n}</b> คน ({pct(p.n)}%)</span>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -63,14 +66,14 @@ function TalentPage({ division, year, items, printedBy }: { division: string; ye
         <div className="muted" style={{ textAlign: "right" }}>หน้า 2<br /><b style={{ fontSize: 13, color: "#0a2463" }}>{items.length} คน</b></div>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "170px minmax(0, 1fr)", gap: 16, alignItems: "center", marginTop: 8 }}>
-        <Grid items={items.map(x => ({ t: x.t, name: x.r.full_name }))} />
-        <div className="muted" style={{ lineHeight: 1.6 }}>
-          <div><b style={{ color: TALENT.ni.fg }}>Need Improvement</b>: เกรด D หรือผลงาน/ทักษะต่ำกว่า {LOW}%</div>
-          <div><b style={{ color: TALENT.hp.fg }}>High Performer</b> / <b style={{ color: TALENT.po.fg }}>High Potential</b>: เกรด B ขึ้นไป ทักษะและวินัย ≥ {HIGH}%
-            ไม่มีใบเตือนลายลักษณ์อักษร ระดับ 1–2 ต้องเป็นกรรมการ ≥ 1 ชุด (ผลงาน ≥ {HIGH}% = High Performer, {LOW}–{HIGH - 1}% = High Potential)</div>
-          <div><b style={{ color: TALENT.co.fg }}>Core Employee</b>: กรณีอื่นทั้งหมด</div>
-        </div>
+      <ShareBar title="สัดส่วนกลุ่มศักยภาพ" parts={TALENT_ORDER.map(k => ({ label: TALENT[k].name, n: items.filter(x => x.t.key === k).length,
+        color: TALENT[k].fg }))} />
+      <ShareBar title="สัดส่วนเกรดประเมินประจำปี" parts={GRADES.map(g => ({ label: `เกรด ${g}`, n: items.filter(x => x.r.grade === g).length, color: GRADE_COLOR[g] }))} />
+      <div className="muted" style={{ marginTop: 8, lineHeight: 1.55, fontSize: 10.5 }}>
+        <b style={{ color: TALENT.ni.fg }}>Need Improvement</b>: เกรด D หรือผลงาน/ทักษะต่ำกว่า {LOW}% ·{" "}
+        <b style={{ color: TALENT.hp.fg }}>High Performer</b> / <b style={{ color: TALENT.po.fg }}>High Potential</b>: เกรด B ขึ้นไป ทักษะและวินัย ≥ {HIGH}%
+        ไม่มีใบเตือนลายลักษณ์อักษร ระดับ 1–2 ต้องเป็นกรรมการ ≥ 1 ชุด (ผลงาน ≥ {HIGH}% = High Performer, {LOW}–{HIGH - 1}% = High Potential) ·{" "}
+        <b style={{ color: TALENT.co.fg }}>Core Employee</b>: กรณีอื่นทั้งหมด
       </div>
 
       {byDept.map(({ d, rows }) => (
