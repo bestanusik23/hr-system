@@ -8,6 +8,11 @@ export interface CoverStaff { id: number; full_name: string; department_name: st
 const GRADES = ["A", "B+", "B", "C+", "C", "D"];
 const GRADE_COLOR: Record<string, string> = { A: "#16a34a", "B+": "#16a34a", B: "#0038C6", "C+": "#0038C6", C: "#d97706", D: "#dc2626" };
 const NO_DEPT = "ไม่ระบุแผนก";
+/** เรียงแผนก: ฝ่ายบริหารบนสุด ไม่ระบุแผนกล่างสุด ที่เหลือตามตัวอักษร */
+export const byDeptOrder = (a: string, b: string) => {
+  const rank = (d: string) => d === "ฝ่ายบริหาร" ? 0 : d === NO_DEPT ? 2 : 1;
+  return rank(a) - rank(b) || a.localeCompare(b, "th");
+};
 const avg = (xs: number[]) => xs.length ? Math.floor(xs.reduce((a, b) => a + b, 0) / xs.length * 100) / 100 : null;
 
 export const COVER_CSS = `
@@ -39,7 +44,7 @@ export default function DivisionCover({ division, year, evals, staff }: {
   const evaluated = new Set(evals.map(e => e.id));
   const missing = staff.filter(s => !evaluated.has(s.id));
   const expected = evals.length + missing.length;
-  const depts = [...new Set([...evals, ...staff].map(x => x.department_name ?? NO_DEPT))].sort();
+  const depts = [...new Set([...evals, ...staff].map(x => x.department_name ?? NO_DEPT))].sort(byDeptOrder);
   const count = (xs: CoverEval[], g: string) => xs.filter(e => e.grade === g).length;
   const maxGrade = Math.max(1, ...GRADES.map(g => count(evals, g)));
   const classified = evals.flatMap(e => e.talent ? [e.talent] : []);

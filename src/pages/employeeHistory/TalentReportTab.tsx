@@ -3,7 +3,7 @@ import { api, errText } from "./historyApi";
 import { classifyTalent, TALENT, TALENT_ORDER, LOW, HIGH, type Talent, type TalentInput, type TalentKey } from "./talent";
 import { formatThaiDate } from "../../utils/date";
 import { btn, card, input } from "./styles";
-import DivisionCover, { COVER_CSS, type CoverStaff } from "./DivisionCover";
+import DivisionCover, { COVER_CSS, byDeptOrder, type CoverStaff } from "./DivisionCover";
 
 interface Row extends TalentInput {
   id: number; emp_code: string | null; full_name: string; position: string | null; emp_status: string;
@@ -53,7 +53,7 @@ const Badge = ({ k }: { k: TalentKey }) => (
 
 /** หน้า 2 ของแต่ละฝ่าย: รายชื่อการจัดกลุ่มศักยภาพแยกตามแผนก */
 function TalentPage({ division, year, items, printedBy }: { division: string; year: number; items: { r: Row; t: Talent }[]; printedBy: string }) {
-  const byDept = [...new Set(items.map(x => x.r.department_name ?? "ไม่ระบุแผนก"))].sort()
+  const byDept = [...new Set(items.map(x => x.r.department_name ?? "ไม่ระบุแผนก"))].sort(byDeptOrder)
     .map(d => ({ d, rows: items.filter(x => (x.r.department_name ?? "ไม่ระบุแผนก") === d) }));
   return (
     <div className="eh-cover eh-talent">
