@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { formatThaiDate, tenure } from "../../utils/date";
 import { RadarChart, LateChart } from "./charts";
 import { disciplineRows } from "./disciplineDetail";
@@ -30,9 +30,9 @@ export const SHEET_CSS = `
   .eh-two { display: grid; grid-template-columns: 1.15fr 1fr; gap: 12px 22px; margin-top: 12px; }
   .eh-two > div { min-width: 0; }
   .eh-tiles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 12px; }
-  .eh-sign { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 18px; text-align: center; font-size: 11px; break-inside: avoid; }
+  .eh-sign { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 10px; text-align: center; font-size: 11px; line-height: 1.35; break-inside: avoid; }
   .eh-sign > div { min-width: 0; }
-  .eh-sign-line { margin-top: 22px; border-bottom: 1px dotted #64748b; text-align: left; color: #64748b; padding-bottom: 1px; }
+  .eh-sign-line { margin-top: 18px; border-bottom: 1px dotted #64748b; text-align: left; color: #64748b; padding-bottom: 1px; }
   .eh-sign-name { margin-top: 4px; font-weight: 600; color: #1c2333; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
   .eh-sign-title { font-size: 10px; color: #475569; line-height: 1.3; min-height: 26px; }
   @media screen and (max-width: 720px) {
@@ -47,7 +47,7 @@ export const SHEET_CSS = `
     #root *:not(:has(.eh-sheet)):not(.eh-sheet):not(.eh-sheet *) { display: none !important; }
     #root, #root *:has(.eh-sheet) { display: block !important; padding: 0 !important; margin: 0 !important; max-width: none !important;
       min-height: 0 !important; background: #fff !important; }
-    .eh-sheet { width: 100%; padding: 0; box-shadow: none; border-radius: 0; break-inside: avoid; }
+    .eh-sheet { width: 100%; padding: 0; box-shadow: none; border-radius: 0; break-inside: avoid; zoom: var(--eh-fit, 1); }
   }
 `;
 
@@ -109,8 +109,25 @@ export default function HistorySheet({ data, year, radar, previous, printedBy }:
     ? disciplineRows(data, radar!.year_be, radar!.total.level_group) : null;
   const discShown = disc && disc.length > 0 ? disc : null;
 
+  // ตอนพิมพ์ ย่อทั้งแผ่นให้พอดี A4 หน้าเดียวเสมอ (รวมช่องลงชื่อ) — ความกว้างเนื้อหาบนจอ 718px เท่ากับพื้นที่พิมพ์ 190mm
+  const sheetRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const PAGE_H = 1035;   // 277mm (A4 สูง 297mm ลบขอบ 10mm บนล่าง) ≈ 1047px เผื่อไว้เล็กน้อย
+    const fit = () => {
+      const el = sheetRef.current;
+      if (!el) return;
+      const cs = getComputedStyle(el);
+      const padY = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+      const padX = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+      const h = (el.offsetHeight - padY) * ((el.clientWidth - padX) / 718);
+      el.style.setProperty("--eh-fit", String(Math.min(1, PAGE_H / h)));
+    };
+    window.addEventListener("beforeprint", fit);
+    return () => window.removeEventListener("beforeprint", fit);
+  }, []);
+
   return (
-    <div className="eh-sheet">
+    <div className="eh-sheet" ref={sheetRef}>
       <div style={{ display: "flex", alignItems: "center", gap: 14, borderBottom: "2px solid #0038C6", paddingBottom: 10 }}>
         <img src="/logo-nobg.png" alt="โรงพยาบาลเชียงราย ราม" style={{ height: 44 }} />
         <div style={{ flex: 1 }}>
@@ -282,7 +299,7 @@ export default function HistorySheet({ data, year, radar, previous, printedBy }:
         ))}
       </div>
 
-      <div className="muted" style={{ marginTop: 14, paddingTop: 6, borderTop: "1px solid #dfe5f0", display: "flex", justifyContent: "space-between", gap: 12, fontSize: 10 }}>
+      <div className="muted" style={{ marginTop: 8, paddingTop: 6, borderTop: "1px solid #dfe5f0", display: "flex", justifyContent: "space-between", gap: 12, fontSize: 10 }}>
         <span>พัฒนาโดย ฝ่ายบริหารค่าตอบแทนและพัฒนาคุณภาพ</span>
         <span>ออกโดย นายอนุสิกข์ ทองแผ่น รองผู้อำนวยการฝ่ายบริหารค่าตอบแทนและพัฒนาคุณภาพ · {formatThaiDate(new Date().toISOString())}</span>
       </div>
