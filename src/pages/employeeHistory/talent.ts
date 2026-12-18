@@ -17,8 +17,8 @@ export const TALENT: Record<TalentKey, { name: string; trait: string; action: st
 };
 
 export interface Talent {
-  key: TalentKey; source: RadarSource; year: number; levelGroup: string;
-  perf: number; comp: number; disc: number | null; committee: boolean | null; why: string[];
+  key: TalentKey; source: RadarSource; year: number; levelGroup: string; grade: string;
+  perf: number; comp: number; disc: number | null; committee: boolean | null; why: string[]; note: string | null;
 }
 
 function pct(src: RadarSource, labels: string[]) {
@@ -39,19 +39,27 @@ export function classifyTalent(data: History, selected: RadarSource | null): Tal
   const committee = levelGroup === "1-2" ? data.committees.some(c => c.year_be === year) : null;
   const written = data.warnings.some(w => yearBE(w.warn_date) === year && w.level.includes("ลายลักษณ์"));
 
+  // อิงเกรดของใบประเมิน: D = ไม่ผ่าน, C = ผ่านพอดี, B ขึ้นไป (≥ 80%) จึงเข้ากลุ่มศักยภาพสูงได้
+  const grade = src.total!.grade;
+  const failed = grade === "D" || grade === "F";
+  const gradeHigh = ["A", "B+", "B"].includes(grade);
+
   const why: string[] = [];
   let key: TalentKey;
-  if (perf < LOW || comp < LOW || (disc !== null && disc < LOW)) {
+  if (failed || perf < LOW || comp < LOW) {
     key = "ni";
-    if (disc !== null && disc < LOW) why.push(`วินัย ${disc}% ต่ำกว่าเกณฑ์ ${LOW}%`);
+    if (failed) why.push(`เกรด ${grade} ไม่ผ่านเกณฑ์`);
   } else {
     const top: TalentKey | null = comp >= HIGH ? (perf >= HIGH ? "hp" : "po") : null;
     if (top) {
+      if (!gradeHigh) why.push(`เกรด ${grade} (ต้อง B ขึ้นไป)`);
       if (disc !== null && disc < HIGH) why.push(`วินัย ${disc}% (ต้อง ≥ ${HIGH}%)`);
       if (written) why.push("มีใบเตือนลายลักษณ์อักษรในปีนี้");
       if (committee === false) why.push("ยังไม่ได้เป็นกรรมการ (ระดับ 1–2 ต้อง ≥ 1 ชุด)");
     }
     key = top && why.length === 0 ? top : "co";
   }
-  return { key, source: src, year, levelGroup, perf, comp, disc, committee, why };
+  // วินัยต่ำไม่ทำให้ตกกลุ่มเอง (เกรดรวมสะท้อนแล้ว) แต่แจ้งเป็นจุดที่ควรพัฒนา
+  const note = disc !== null && disc < LOW ? `วินัย ${disc}% ต่ำกว่า ${LOW}% ควรพัฒนา` : null;
+  return { key, source: src, year, levelGroup, grade, perf, comp, disc, committee, why, note };
 }

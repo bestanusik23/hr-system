@@ -97,11 +97,12 @@ function TalentBox({ t }: { t: Talent | null }) {
             <div style={{ marginTop: 3, color: "#475569" }}>{g.trait}</div>
             <div style={{ marginTop: 2 }}><span className="muted">แนวทางบริหาร:</span> <b>{g.action}</b></div>
             <div className="muted" style={{ marginTop: 3 }}>
-              ผลงาน {t.perf}% · ทักษะ {t.comp}%{t.disc !== null && ` · วินัย ${t.disc}%`}{t.committee !== null && ` · กรรมการปี ${t.year} ${t.committee ? "✓" : "—"}`}
+              เกรด {t.grade} · ผลงาน {t.perf}% · ทักษะ {t.comp}%{t.disc !== null && ` · วินัย ${t.disc}%`}{t.committee !== null && ` · กรรมการปี ${t.year} ${t.committee ? "✓" : "—"}`}
             </div>
             {t.why.length > 0 && <div style={{ marginTop: 2, fontSize: 11, color: "#9a4a0b" }}>
               {t.key === "ni" ? "" : "ยังไม่เข้ากลุ่มศักยภาพสูงเพราะ: "}{t.why.join(" · ")}
             </div>}
+            {t.note && <div style={{ marginTop: 2, fontSize: 11, color: "#9a4a0b" }}>{t.note}</div>}
           </div>
         </div>
       )}
