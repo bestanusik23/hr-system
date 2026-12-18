@@ -29,7 +29,8 @@ export const onRequestGet: PagesFunction<Env> = async (ctx) => {
   }>()).results ?? [];
 
   // จำนวนพนักงานที่ต้องประเมินแต่ละแผนก (ไว้เทียบว่าประเมินครบหรือยัง) — เกณฑ์เดียวกับรอบประเมินประจำปี:
-  // บรรจุแล้ว (ไม่ใช่ทดลองงาน ไม่ลาออก) ไม่รวมแพทย์ Part time และรายชื่อเฉพาะประเมิน
+  // บรรจุแล้ว (ไม่ใช่ทดลองงาน ไม่ลาออก) เริ่มงานก่อนปีที่ประเมิน (ปี 2569 → เริ่มงานปี 2568 ลงมา)
+  // ไม่รวมแพทย์ Part time และรายชื่อเฉพาะประเมิน
   const staff = (await ctx.env.HR_DB.prepare(`
     SELECT e.id, e.full_name, e.emp_status, COALESCE(d.name, CASE WHEN e.position LIKE '%รองผู้อำนวยการ%' OR e.position LIKE '%ผู้อำนวยการฝ่าย%' THEN 'ฝ่ายบริหาร' END) AS department_name, dv.name AS division_name
     FROM employees e
@@ -37,8 +38,9 @@ export const onRequestGet: PagesFunction<Env> = async (ctx) => {
     LEFT JOIN divisions dv ON dv.id = e.division_id
     WHERE COALESCE(e.eval_only,0) = 0 AND e.emp_status NOT IN ('resigned', 'probation')
       AND COALESCE(e.emp_type,'') NOT LIKE 'Part%time%' AND ${NOT_DOCTOR_SQL}
+      AND (e.start_date IS NULL OR e.start_date < ?)
     ORDER BY dv.name, d.name, e.full_name
-  `).all<{ id: number; full_name: string; emp_status: string; department_name: string | null; division_name: string | null }>()).results ?? [];
+  `).bind(`${year - 543}-01-01`).all<{ id: number; full_name: string; emp_status: string; department_name: string | null; division_name: string | null }>()).results ?? [];
 
   return Response.json({
     ok: true,
