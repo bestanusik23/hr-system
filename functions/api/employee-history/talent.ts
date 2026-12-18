@@ -4,6 +4,9 @@ import { historyUser, fail, validYear, NOT_DOCTOR_SQL, shortCategory } from "../
 
 // GET /api/employee-history/talent?year=2569 — ข้อมูลจัดกลุ่มศักยภาพของทุกคนที่มีคะแนนประเมินประจำปีรายด้านในปีนั้น
 // (รายงานสรุปรายแผนกสำหรับผู้บริหาร ไม่แสดงในใบประวัติรายบุคคล)
+// รายชื่อที่ HR ระบุว่าไม่ต้องประเมิน (ไม่นับในจำนวนต้องประเมิน) โดยไม่แก้ข้อมูลพนักงาน
+const NOT_EXPECTED = ["EMP0085"];
+
 export const onRequestGet: PagesFunction<Env> = async (ctx) => {
   const user = await historyUser(ctx.env, ctx.request);
   if (user instanceof Response) return user;
@@ -39,6 +42,7 @@ export const onRequestGet: PagesFunction<Env> = async (ctx) => {
     WHERE COALESCE(e.eval_only,0) = 0 AND e.emp_status NOT IN ('resigned', 'probation')
       AND COALESCE(e.emp_type,'') NOT LIKE 'Part%time%' AND ${NOT_DOCTOR_SQL}
       AND (e.start_date IS NULL OR e.start_date < ?)
+      AND e.emp_code NOT IN (${NOT_EXPECTED.map(c => `'${c}'`).join(",")})
     ORDER BY dv.name, d.name, e.full_name
   `).bind(`${year - 543}-01-01`).all<{ id: number; full_name: string; emp_status: string; department_name: string | null; division_name: string | null }>()).results ?? [];
 
