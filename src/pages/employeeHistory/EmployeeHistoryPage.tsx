@@ -7,6 +7,7 @@ import HistorySheet, { MAX_TRAIN, SHEET_CSS } from "./HistorySheet";
 import ManagePanel, { type ManageSection } from "./ManagePanel";
 import EvalEntryTab from "./EvalEntryTab";
 import LateEntryTab from "./LateEntryTab";
+import TalentReportTab from "./TalentReportTab";
 import { btn, card, input } from "./styles";
 
 /** ใช้คะแนนของปีที่เลือกก่อน (ผลประเมินประจำปี > คะแนนที่ HR กรอก) ไม่มีจึงใช้แหล่งล่าสุดที่ไม่เกินปีนั้น */
@@ -20,11 +21,11 @@ function previousOf(radar: RadarSource[], cur: RadarSource | null): RadarSource 
   return next && next.axes.length === cur.axes.length && next.axes.every((a, i) => a.label === cur.axes[i].label) ? next : null;
 }
 
-type Tab = "sheet" | "eval" | "late" | ManageSection;
+type Tab = "sheet" | "talent" | "eval" | "late" | ManageSection;
 // แท็บแรกรวบรวมข้อมูลอย่างเดียว การกรอกทั้งหมดอยู่ในแท็บถัดไป
 // แผนภูมิเรดาร์ใช้คะแนนรายด้านจากแท็บคะแนนประเมินประจำปี (ไม่มีการกรอกคะแนนทักษะแยก)
 const TABS: [Tab, string][] = [
-  ["sheet", "ประวัติรายบุคคล"], ["eval", "คะแนนประเมินประจำปี"], ["late", "นาทีมาสาย"],
+  ["sheet", "ประวัติรายบุคคล"], ["talent", "สรุปรายแผนก (ผู้บริหาร)"], ["eval", "คะแนนประเมินประจำปี"], ["late", "นาทีมาสาย"],
   ["committee", "คณะกรรมการ"], ["warning", "การตักเตือน"]
 ];
 
@@ -79,7 +80,7 @@ export default function EmployeeHistoryPage() {
   const [error, setError] = useState("");
   const reqRef = useRef(0);
   const [dirty, setDirty] = useState(false);
-  const grid = tab === "eval" || tab === "late";   // กรอกเป็นตารางหลายคน ไม่ต้องเลือกพนักงาน
+  const grid = tab === "eval" || tab === "late" || tab === "talent";   // กรอกเป็นตารางหลายคน ไม่ต้องเลือกพนักงาน
 
   useEffect(() => {
     if (!allowed) return;
@@ -129,7 +130,8 @@ export default function EmployeeHistoryPage() {
 
       {error && <div role="alert" style={{ background: "#fef2f2", color: "#b91c1c", border: "1px solid #fecaca", borderRadius: 8, padding: "10px 14px", fontSize: 13, marginBottom: 14 }}>{error}</div>}
 
-      {tab === "eval" ? <EvalEntryTab employees={employees} onDirty={setDirty} /> : tab === "late" ? <LateEntryTab employees={employees} onDirty={setDirty} /> : <>
+      {tab === "talent" ? <TalentReportTab year={year} years={years} setYear={setYear} printedBy={user!.full_name} />
+        : tab === "eval" ? <EvalEntryTab employees={employees} onDirty={setDirty} /> : tab === "late" ? <LateEntryTab employees={employees} onDirty={setDirty} /> : <>
         <div style={{ ...card, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 20 }}>
           <EmployeePicker employees={employees} value={empId} onPick={id => { if (id !== empId) { setEmpId(id); setData(null); setRadarKey(""); } }} />
           {tab !== "warning" && <select aria-label="ปี พ.ศ." value={year} onChange={e => { setYear(Number(e.target.value)); setRadarKey(""); }} style={input}>

@@ -3,7 +3,6 @@ import { formatThaiDate, tenure } from "../../utils/date";
 import { RadarChart, LateChart } from "./charts";
 import { disciplineRows } from "./disciplineDetail";
 import { yearBE, fmtNum, MONTHS, type History, type RadarSource } from "./historyApi";
-import { classifyTalent, TALENT, LOW, HIGH, type Talent } from "./talent";
 
 // หน้าสรุป 1 หน้า A4 — จำนวนแถวแต่ละส่วนถูกจำกัดไว้ให้พอดีหน้าเดียวเสมอ รายการที่เกินดูได้ใต้หน้าสรุป (อบรม) หรือในแท็บของหัวข้อนั้น
 export const MAX_TRAIN = 0;   // หน้าสรุปแสดงเป็นรายเดือน รายชื่อหลักสูตรทั้งหมดอยู่ใต้หน้าสรุป
@@ -45,8 +44,8 @@ export const SHEET_CSS = `
   @media print {
     @page { size: A4 portrait; margin: 10mm; }
     html, body { background: #fff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    #root *:not(:has(.eh-sheet)):not(.eh-sheet):not(.eh-sheet *) { display: none !important; }
-    #root, #root *:has(.eh-sheet) { display: block !important; padding: 0 !important; margin: 0 !important; max-width: none !important;
+    #root:has(.eh-sheet) *:not(:has(.eh-sheet)):not(.eh-sheet):not(.eh-sheet *) { display: none !important; }
+    #root:has(.eh-sheet), #root *:has(.eh-sheet) { display: block !important; padding: 0 !important; margin: 0 !important; max-width: none !important;
       min-height: 0 !important; background: #fff !important; }
     .eh-sheet { width: 100%; padding: 0; box-shadow: none; border-radius: 0; break-inside: avoid; zoom: var(--eh-fit, 1); }
   }
@@ -68,48 +67,6 @@ function Tile({ label, value, unit, note, alert }: { label: string; value: strin
 
 const Empty = ({ children }: { children: ReactNode }) => <div style={{ color: "#64748b", padding: "8px 0", fontSize: 11.5 }}>{children}</div>;
 const More = ({ n, unit }: { n: number; unit: string }) => n > 0 ? <div className="muted" style={{ marginTop: 3 }}>และอีก {n} {unit}</div> : null;
-
-/** ตารางผลงาน (แกนนอน) × ทักษะ (แกนตั้ง) แบ่งช่วง <60 / 60–79 / ≥80 ; ช่วงกลางกว้างกว่าเพื่อให้เห็นตำแหน่งชัด */
-function TalentBox({ t }: { t: Talent | null }) {
-  const S = 130, a = 26, b = 104;   // ขอบช่วงในพิกัด svg
-  const pos = (v: number) => v < LOW ? v / LOW * a : v < HIGH ? a + (v - LOW) / (HIGH - LOW) * (b - a) : b + Math.min(1, (v - HIGH) / (100 - HIGH)) * (S - b);
-  const g = t ? TALENT[t.key] : null;
-  return (
-    <div style={{ marginTop: 12, breakInside: "avoid" }}>
-      <h3>การจัดกลุ่มศักยภาพบุคลากร (Talent Classification)<span>{t ? t.source.label : ""}</span></h3>
-      {!t || !g ? <Empty>ยังไม่มีผลประเมินประจำปีที่บันทึกคะแนนรายด้าน จึงยังจัดกลุ่มไม่ได้</Empty> : (
-        <div style={{ display: "grid", gridTemplateColumns: "120px minmax(0, 1fr)", gap: 16, alignItems: "center" }}>
-          <svg viewBox="0 0 150 150" width={120} height={120} role="img" aria-label={`ผลงาน ${t.perf}% ทักษะ ${t.comp}%`}>
-            <rect x={20} y={0} width={S} height={S} fill="#f6f8fc" stroke="#e3e8f2" />
-            <rect x={20 + b} y={0} width={S - b} height={a} fill="#dcfce7" />
-            <rect x={20 + a} y={0} width={b - a} height={a} fill="#e0e7ff" />
-            <rect x={20} y={0} width={a} height={S} fill="#fee2e2" />
-            <rect x={20} y={b} width={S} height={S - b} fill="#fee2e2" />
-            {[a, b].map(v => <g key={v} stroke="#cbd5e1" strokeDasharray="2 2">
-              <line x1={20 + v} y1={0} x2={20 + v} y2={S} /><line x1={20} y1={v} x2={20 + S} y2={v} />
-            </g>)}
-            <circle cx={20 + pos(t.perf)} cy={S - pos(t.comp)} r={5.5} fill="#0038C6" stroke="#fff" strokeWidth={1.5} />
-            <text x={85} y={146} textAnchor="middle" fontSize={11} fill="#64748b">ผลงาน →</text>
-            <text x={10} y={65} textAnchor="middle" fontSize={11} fill="#64748b" transform="rotate(-90 10 65)">ทักษะ →</text>
-          </svg>
-          <div>
-            <span style={{ display: "inline-block", padding: "2px 10px", borderRadius: 999, fontWeight: 700, fontSize: 12.5, background: g.bg, color: g.fg }}>{g.name}</span>
-            <div style={{ marginTop: 3, color: "#475569" }}>{g.trait}</div>
-            <div style={{ marginTop: 2 }}><span className="muted">แนวทางบริหาร:</span> <b>{g.action}</b></div>
-            <div className="muted" style={{ marginTop: 3 }}>
-              เกรด {t.grade} · ผลงาน {t.perf}% · ทักษะ {t.comp}%{t.disc !== null && ` · วินัย ${t.disc}%`}{t.committee !== null && ` · กรรมการปี ${t.year} ${t.committee ? "✓" : "—"}`}
-            </div>
-            {t.why.length > 0 && <div style={{ marginTop: 2, fontSize: 11, color: "#9a4a0b" }}>
-              {t.key === "ni" ? "" : "ยังไม่เข้ากลุ่มศักยภาพสูงเพราะ: "}{t.why.join(" · ")}
-            </div>}
-            {t.note && <div style={{ marginTop: 2, fontSize: 11, color: "#9a4a0b" }}>{t.note}</div>}
-          </div>
-        </div>
-      )}
-      <div className="muted" style={{ marginTop: 4, fontSize: 10.5 }}>ใช้ประกอบการพิจารณาร่วมกับอายุงาน ประสบการณ์ และความเห็นของผู้บังคับบัญชา ไม่ใช้คะแนนเพียงอย่างเดียวในการตัดสินเลื่อนตำแหน่ง</div>
-    </div>
-  );
-}
 
 /** จุดเด่น/ควรพัฒนา เทียบเป็นร้อยละของคะแนนเต็มแต่ละด้าน
  *  ห่างกันไม่เกิน 10% ถือว่าใกล้เคียงกัน ; ควรพัฒนา = ต่ำกว่าด้านที่ดีที่สุดเกิน 10% */
@@ -324,8 +281,6 @@ export default function HistorySheet({ data, year, radar, previous, printedBy }:
           </>}
         </div>
       </div>
-
-      <TalentBox t={classifyTalent(data, radar)} />
 
       <div className="eh-sign">
         {[
