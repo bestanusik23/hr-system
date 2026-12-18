@@ -42,18 +42,18 @@ export function classifyTalent(r: TalentInput): Talent | null {
   let key: TalentKey;
   if (failed || perf < LOW || comp < LOW) {
     key = "ni";
-    if (failed) why.push(`เกรด ${r.grade} ไม่ผ่านเกณฑ์`);
+    if (failed) why.push(`เกรด ${r.grade} ไม่ผ่าน`);
   } else {
     const top: TalentKey | null = comp >= HIGH ? (perf >= HIGH ? "hp" : "po") : null;
     if (top) {
-      if (!gradeHigh) why.push(`เกรด ${r.grade} (ต้อง B ขึ้นไป)`);
-      if (disc !== null && disc < HIGH) why.push(`วินัย ${disc}% (ต้อง ≥ ${HIGH}%)`);
-      if (r.written > 0) why.push("มีใบเตือนลายลักษณ์อักษรในปีนี้");
-      if (committee === false) why.push("ยังไม่ได้เป็นกรรมการ (ระดับ 1–2 ต้อง ≥ 1 ชุด)");
+      if (!gradeHigh) why.push(`เกรด ${r.grade} < B`);
+      if (disc !== null && disc < HIGH) why.push(`วินัย ${disc}% < ${HIGH}%`);
+      if (r.written > 0) why.push("มีใบเตือน");
+      if (committee === false) why.push("ไม่เป็นกรรมการ");
     }
     key = top && why.length === 0 ? top : "co";
   }
   // วินัยต่ำไม่ทำให้ตกกลุ่มเอง (เกรดรวมสะท้อนแล้ว) แต่แจ้งเป็นจุดที่ควรพัฒนา
-  const note = disc !== null && disc < LOW ? `วินัย ${disc}% ต่ำกว่า ${LOW}% ควรพัฒนา` : null;
+  const note = disc !== null && disc < LOW ? `วินัยควรพัฒนา` : null;
   return { key, perf, comp, disc, committee, why, note };
 }
