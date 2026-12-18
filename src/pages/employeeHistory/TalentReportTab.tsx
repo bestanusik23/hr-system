@@ -180,6 +180,120 @@ function TalentPage({ division, year, items, printedBy }: { division: string; ye
   );
 }
 
+/** ใบสรุปทั้งโรงพยาบาล (A4 แนวตั้ง 1 หน้า) — พิมพ์เป็นหน้าแรกเมื่อเลือก "ทุกฝ่าย" ไม่มีชื่อพนักงาน */
+function HospitalSummary({ year, divisions, rows, staff }: {
+  year: number; divisions: string[]; rows: Row[]; staff: (CoverStaff & { division_name: string | null })[];
+}) {
+  const divOf = (x: { division_name: string | null }) => x.division_name ?? "ไม่ระบุฝ่าย";
+  const avg = (xs: number[]) => xs.length ? Math.floor(xs.reduce((a, b) => a + b, 0) / xs.length * 100) / 100 : null;
+  const all = rows.map(r => ({ r, t: classifyTalent(r) }));
+  const stats = (es: typeof all, st: typeof staff) => {
+    const done = new Set(es.map(x => x.r.id));
+    const due = es.length + st.filter(s => !done.has(s.id)).length;
+    return {
+      done: es.length, due, pct: due ? Math.floor(es.length / due * 100) : 0, avg: avg(es.map(x => x.r.total)),
+      grade: (g: string) => es.filter(x => x.r.grade === g).length,
+      talent: (k: TalentKey) => es.filter(x => x.t?.key === k).length,
+    };
+  };
+  const per = divisions.map(d => ({ d, s: stats(all.filter(x => divOf(x.r) === d), staff.filter(x => divOf(x) === d)) }));
+  const tot = stats(all, staff);
+  const behind = per.filter(p => p.s.due > 0 && p.s.pct < 50);
+  const flagged = per.filter(p => p.s.grade("D") > 0 || p.s.talent("ni") > 0);
+  const zero = (n: number) => n || "–";
+
+  return (
+    <div className="eh-cover">
+      <div style={{ display: "flex", alignItems: "center", gap: 14, borderBottom: "2px solid #0038C6", paddingBottom: 8 }}>
+        <img src="/logo-nobg.png" alt="โรงพยาบาลเชียงราย ราม" style={{ height: 42 }} />
+        <div style={{ flex: 1 }}>
+          <div style={{ fontSize: 16, fontWeight: 700, color: "#0a2463" }}>สรุปผลการประเมินการปฏิบัติงานประจำปี {year} — ทั้งโรงพยาบาล</div>
+          <div className="muted" style={{ fontSize: 12 }}>โรงพยาบาลเชียงราย ราม · {divisions.length} ฝ่าย · สำหรับผู้บริหาร</div>
+        </div>
+        <div style={{ textAlign: "right" }} className="muted">ใบสรุปรวม<br /><b style={{ fontSize: 14, color: "#0a2463" }}>{tot.done} คน</b></div>
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8, marginTop: 10 }}>
+        <div className="tile"><span className="muted">พนักงานที่ต้องประเมิน</span><b>{tot.due}</b></div>
+        <div className="tile"><span className="muted">ประเมินแล้ว</span><b>{tot.done} <span className="muted">({tot.pct}%)</span></b></div>
+        <div className="tile"><span className="muted">คะแนนเฉลี่ย</span><b>{tot.avg?.toFixed(2) ?? "—"} <span className="muted">/ 20</span></b></div>
+        <div className="tile" style={tot.grade("D") ? { background: "#fef2f2" } : undefined}><span className="muted">ไม่ผ่าน (เกรด D)</span>
+          <b style={tot.grade("D") ? { color: "#b91c1c" } : undefined}>{tot.grade("D")}</b></div>
+      </div>
+
+      <ShareBar title="สัดส่วนเกรดประเมินประจำปี (ทั้งโรงพยาบาล)"
+        parts={GRADES.map(g => ({ label: `เกรด ${g}`, n: tot.grade(g), swatch: GRADE_SWATCH[g] }))}
+        allIn={l => `พนักงานที่ประเมินแล้วทั้งหมดได้${l}`}
+        tip={[<><b>A</b>: 20 คะแนน</>, <><b>B+</b>: 18–19</>, <><b>B</b>: 16–17</>, <><b>C+</b>: 14–15</>,
+          <><b>C</b>: 12–13 (ผ่านพอดี)</>, <><b>D</b>: ต่ำกว่า 12 (ไม่ผ่าน)</>]} />
+      <ShareBar title="สัดส่วนกลุ่มศักยภาพ (ทั้งโรงพยาบาล)"
+        parts={TALENT_ORDER.map(k => ({ label: TALENT[k].name, n: tot.talent(k), swatch: TALENT_SWATCH[k] }))}
+        allIn={l => `พนักงานที่ประเมินแล้วทั้งหมดอยู่ในกลุ่ม ${l}`}
+        tip={[<>เกณฑ์เดียวกับหน้า 2 ของแต่ละฝ่าย</>, <><b>High Performer</b>: ผลงานและทักษะ ≥ {HIGH}%</>,
+          <><b>High Potential</b>: ผลงาน {LOW}–{HIGH - 1}% ทักษะ ≥ {HIGH}%</>, <><b>Need Improvement</b>: เกรด D หรือผลงาน/ทักษะ &lt; {LOW}%</>,
+          <><b>Core Employee</b>: กรณีอื่นทั้งหมด</>]} />
+
+      <h4>เทียบรายฝ่าย</h4>
+      <table>
+        <thead>
+          <tr><th rowSpan={2}>ฝ่าย</th><th rowSpan={2}>ประเมิน</th><th rowSpan={2}>%</th><th rowSpan={2}>เฉลี่ย</th>
+            <th colSpan={6} style={{ textAlign: "center", borderBottom: "1px solid #dfe5f0" }}>เกรด</th>
+            <th colSpan={4} style={{ textAlign: "center", borderBottom: "1px solid #dfe5f0" }}>กลุ่มศักยภาพ</th></tr>
+          <tr>{GRADES.map(g => <th key={g}>{g}</th>)}{TALENT_ORDER.map(k => <th key={k} title={TALENT[k].name}>{TALENT_SWATCH[k].short}</th>)}</tr>
+        </thead>
+        <tbody>
+          {per.map(({ d, s }) => (
+            <tr key={d}>
+              <td>{d.replace(/^ฝ่าย/, "")}</td><td>{s.done}/{s.due}</td>
+              <td style={s.due && s.pct < 50 ? { color: "#9a3412", fontWeight: 700 } : undefined}>{s.due ? `${s.pct}%` : "—"}</td>
+              <td>{s.avg?.toFixed(2) ?? "—"}</td>
+              {GRADES.map(g => <td key={g} style={g === "D" && s.grade(g) ? { color: "#b91c1c", fontWeight: 700 } : undefined}>{zero(s.grade(g))}</td>)}
+              {TALENT_ORDER.map(k => <td key={k} style={k === "ni" && s.talent(k) ? { color: "#b91c1c", fontWeight: 700 } : undefined}>{zero(s.talent(k))}</td>)}
+            </tr>
+          ))}
+          <tr style={{ fontWeight: 700, borderTop: "1.5px solid #0a2463" }}>
+            <td>รวมทั้งโรงพยาบาล</td><td>{tot.done}/{tot.due}</td><td>{tot.pct}%</td><td>{tot.avg?.toFixed(2) ?? "—"}</td>
+            {GRADES.map(g => <td key={g}>{zero(tot.grade(g))}</td>)}
+            {TALENT_ORDER.map(k => <td key={k}>{zero(tot.talent(k))}</td>)}
+          </tr>
+        </tbody>
+      </table>
+      <div className="muted" style={{ fontSize: 10, marginTop: 3 }}>
+        กลุ่มศักยภาพ: {TALENT_ORDER.map(k => `${TALENT_SWATCH[k].short} = ${TALENT[k].name}`).join(" · ")}
+      </div>
+
+      <h4>จุดที่ควรติดตาม</h4>
+      <ul style={{ margin: "2px 0 0", paddingLeft: 18, fontSize: 11.5, lineHeight: 1.6 }}>
+        {behind.length > 0
+          ? <li>ประเมินไม่ถึงครึ่ง {behind.length} ฝ่าย: {behind.map(p => `${p.d.replace(/^ฝ่าย/, "")} (${p.s.done}/${p.s.due})`).join(" · ")}</li>
+          : <li>ทุกฝ่ายประเมินแล้วอย่างน้อยครึ่งหนึ่ง</li>}
+        {flagged.length > 0
+          ? <li>มีเกรด D หรือ Need Improvement: {flagged.map(p => `${p.d.replace(/^ฝ่าย/, "")} (D ${p.s.grade("D")} · NI ${p.s.talent("ni")})`).join(" · ")}</li>
+          : <li>ไม่มีฝ่ายใดมีเกรด D หรือ Need Improvement</li>}
+      </ul>
+
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 40, marginTop: 28, textAlign: "center", fontSize: 11, padding: "0 40px" }}>
+        {[
+          { name: "นายอนุสิกข์ ทองแผ่น", title: "รองผู้อำนวยการฝ่ายบริหารค่าตอบแทนและพัฒนาคุณภาพ" },
+          { name: "นายแพทย์วัชระ เตชะธีราวัฒน์", title: "ผู้อำนวยการโรงพยาบาล" },
+        ].map(s => (
+          <div key={s.name}>
+            <div style={{ marginTop: 18, borderBottom: "1px dotted #64748b", textAlign: "left", color: "#64748b" }}>ลงชื่อ</div>
+            <div style={{ marginTop: 4, fontWeight: 600 }}>({s.name})</div>
+            <div style={{ color: "#475569", fontSize: 10.5, minHeight: 28 }}>{s.title}</div>
+            <div className="muted">วันที่ ......../......../........</div>
+          </div>
+        ))}
+      </div>
+
+      <div className="muted" style={{ marginTop: 14, paddingTop: 5, borderTop: "1px solid #dfe5f0", display: "flex", justifyContent: "space-between", fontSize: 10 }}>
+        <span>เอกสารลับ · พัฒนาโดย ฝ่ายบริหารค่าตอบแทนและพัฒนาคุณภาพ</span>
+        <span>{formatThaiDate(new Date().toISOString())}</span>
+      </div>
+    </div>
+  );
+}
+
 // แต่ละฝ่าย: หน้า 1 ใบปะหน้าสรุปผลประเมิน, หน้า 2 รายชื่อการจัดกลุ่มศักยภาพ
 export default function TalentReportTab({ year, years, setYear, printedBy }: {
   year: number; years: number[]; setYear: (y: number) => void; printedBy: string;
@@ -222,12 +336,13 @@ export default function TalentReportTab({ year, years, setYear, printedBy }: {
           {divisions.map(d => <option key={d} value={d}>{d}</option>)}
         </select>
         <button style={{ ...btn("primary"), opacity: shown.length ? 1 : 0.5 }} disabled={!shown.length} onClick={print}>พิมพ์ / บันทึก PDF</button>
-        <span className="muted" style={{ fontSize: 12, color: "#64748b" }}>ฝ่ายละ 2 หน้า: ใบปะหน้า และรายชื่อการจัดกลุ่มศักยภาพ</span>
+        <span className="muted" style={{ fontSize: 12, color: "#64748b" }}>ทุกฝ่าย: ใบสรุปทั้งโรงพยาบาล 1 หน้า แล้วฝ่ายละ 2 หน้า (ใบปะหน้า และรายชื่อการจัดกลุ่มศักยภาพ)</span>
       </div>
 
       {error && <div role="alert" style={{ color: "#b91c1c", marginBottom: 12 }}>{error}</div>}
       {rows === null ? !error && <div style={{ textAlign: "center", color: "#64748b", padding: 48 }}>กำลังโหลด…</div> : (
-        <div>{shown.map(d => {
+        <div>{!division && shown.length > 1 && <HospitalSummary year={year} divisions={shown} rows={rows} staff={staff} />}
+          {shown.map(d => {
           const items = all.filter(x => divOf(x.r) === d);
           return (
             <Fragment key={d}>
