@@ -16,33 +16,86 @@ const CSS = `
   .eh-talent .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .eh-talent h3 { margin: 12px 0 3px; font-size: 12.5px; color: #0a2463; }
   .eh-talent tr { break-inside: avoid; }
-  @media print { .eh-talent { break-inside: auto; } }
+  .eh-printonly { display: none; }
+  @media print { .eh-talent { break-inside: auto; } .eh-noprint { display: none !important; } .eh-printonly { display: block; } }
 `;
 
 const GRADES = ["A", "B+", "B", "C+", "C", "D"];
-const GRADE_COLOR: Record<string, string> = { A: "#15803d", "B+": "#16a34a", B: "#0038C6", "C+": "#3b82f6", C: "#d97706", D: "#dc2626" };
+// สีแท่ง: ตัวอักษรในแท่งผ่าน WCAG AA (≥ 4.5:1) ทุกสี — สีเข้มใช้ตัวขาว สีอ่อนใช้ตัวเข้ม
+type Swatch = { bg: string; text: string; short: string };
+const GRADE_SWATCH: Record<string, Swatch> = {
+  A: { bg: "#15803d", text: "#ffffff", short: "A" },     // เขียว 5.0:1
+  "B+": { bg: "#a3e635", text: "#1a2e05", short: "B+" }, // เขียวอ่อน 9.7:1
+  B: { bg: "#0369a1", text: "#ffffff", short: "B" },     // ฟ้า 5.9:1
+  "C+": { bg: "#facc15", text: "#422006", short: "C+" }, // เหลือง 9.5:1
+  C: { bg: "#f97316", text: "#431407", short: "C" },     // ส้ม 5.6:1
+  D: { bg: "#b91c1c", text: "#ffffff", short: "D" },     // แดง 6.5:1
+};
+const TALENT_SWATCH: Record<TalentKey, Swatch> = {
+  hp: { bg: "#14532d", text: "#ffffff", short: "HPF" },  // เขียวเข้ม 9.1:1
+  po: { bg: "#6d28d9", text: "#ffffff", short: "HPT" },  // ม่วง 7.1:1
+  co: { bg: "#64748b", text: "#ffffff", short: "Core" }, // เทา 4.8:1
+  ni: { bg: "#c2410c", text: "#ffffff", short: "NI" },   // ส้มแดง 5.2:1
+};
 
-/** แถบสัดส่วน 100% แต่ละช่องบอกจำนวนคนและร้อยละ — ช่องที่ไม่มีคนไม่แสดงในแถบแต่ยังอยู่ในคำอธิบาย */
-function ShareBar({ title, parts }: { title: string; parts: { label: string; n: number; color: string; text?: string }[] }) {
+type Part = { label: string; n: number; swatch: Swatch };
+
+/** ปุ่ม (i) — hover/โฟกัสแล้วแสดงเกณฑ์ กดเพื่อปักค้าง (มือถือ) ไม่พิมพ์ลงกระดาษ */
+function InfoTip({ label, lines }: { label: string; lines: React.ReactNode[] }) {
+  const [pinned, setPinned] = useState(false);
+  const [hover, setHover] = useState(false);
+  const open = pinned || hover;
+  return (
+    <span className="eh-noprint" style={{ position: "relative", display: "inline-block", marginLeft: 6, verticalAlign: 1 }}
+      onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
+      <button type="button" aria-label={`เกณฑ์${label}`} aria-expanded={open} onClick={() => setPinned(p => !p)}
+        onFocus={() => setHover(true)} onBlur={() => { setHover(false); setPinned(false); }}
+        onKeyDown={e => { if (e.key === "Escape") { setPinned(false); setHover(false); } }}
+        style={{ width: 18, height: 18, borderRadius: 999, border: "1.5px solid #0038C6", background: open ? "#0038C6" : "#fff",
+          color: open ? "#fff" : "#0038C6", fontSize: 11, fontWeight: 700, lineHeight: "14px", padding: 0, cursor: "pointer", fontFamily: "Georgia, serif", fontStyle: "italic" }}>i</button>
+      {open && (
+        <span role="tooltip" style={{ position: "absolute", top: 24, left: -8, zIndex: 20, width: "min(340px, 82vw)", background: "#fff", color: "#1e293b",
+          border: "1px solid #cbd5e1", borderRadius: 8, boxShadow: "0 8px 24px rgba(15,23,42,.15)", padding: "8px 10px", fontSize: 11.5, fontWeight: 400, lineHeight: 1.5 }}>
+          <ul style={{ margin: 0, paddingLeft: 16 }}>{lines.map((l, i) => <li key={i} style={{ marginBottom: 3 }}>{l}</li>)}</ul>
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** แถบสัดส่วน 100% — ในแท่งมีชื่อย่อ จำนวน และร้อยละ (ไม่พึ่งสีอย่างเดียว) legend แสดงเฉพาะกลุ่มที่มีคน */
+function ShareBar({ title, parts, tip, allIn }: { title: string; parts: Part[]; tip: React.ReactNode[]; allIn: (label: string) => string }) {
   const total = parts.reduce((a, p) => a + p.n, 0);
   const pct = (n: number) => total ? Math.round(n / total * 100) : 0;
+  const present = parts.filter(p => p.n > 0), absent = parts.filter(p => p.n === 0);
+  const single = present.length === 1 ? present[0] : null;
   return (
-    <div style={{ marginTop: 8 }}>
-      <div style={{ fontWeight: 600, color: "#0a2463", fontSize: 11.5, marginBottom: 3 }}>{title}</div>
-      <div style={{ display: "flex", height: 22, borderRadius: 4, overflow: "hidden", background: "#eef2f7" }}>
-        {parts.filter(p => p.n > 0).map(p => (
-          <div key={p.label} title={`${p.label}: ${p.n} คน`} style={{ width: `${p.n / total * 100}%`, background: p.color, color: p.text ?? "#fff",
-            display: "flex", alignItems: "center", justifyContent: "center", fontSize: 10.5, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden" }}>
-            {pct(p.n) >= 8 ? `${p.n} (${pct(p.n)}%)` : p.n}
-          </div>
+    <div style={{ marginTop: 10 }}>
+      <div style={{ fontWeight: 600, color: "#0a2463", fontSize: 11.5, marginBottom: 4, display: "flex", alignItems: "center" }}>
+        {title}<InfoTip label={title} lines={tip} />
+      </div>
+      <div role="img" aria-label={`${title}: ${present.map(p => `${p.label} ${p.n} คน ${pct(p.n)}%`).join(", ") || "ไม่มีข้อมูล"}`}
+        style={{ display: "flex", height: single ? 18 : 24, borderRadius: 4, overflow: "hidden", background: "#eef2f7", gap: present.length > 1 ? 2 : 0 }}>
+        {present.map(p => {
+          const w = p.n / total * 100;
+          return (
+            <div key={p.label} title={`${p.label}: ${p.n} คน (${pct(p.n)}%)`} style={{ width: `${w}%`, minWidth: 18, background: p.swatch.bg, color: p.swatch.text,
+              display: "flex", alignItems: "center", justifyContent: "center", fontSize: 10.5, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", padding: "0 4px" }}>
+              {w >= 22 ? `${p.swatch.short} · ${p.n} (${pct(p.n)}%)` : w >= 10 ? `${p.swatch.short} ${p.n}` : p.n}
+            </div>
+          );
+        })}
+      </div>
+      {single && <div style={{ fontSize: 11, color: "#334155", marginTop: 3 }}>{allIn(single.label)}</div>}
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "3px 16px", marginTop: 4, fontSize: 11, color: "#334155" }}>
+        {present.map(p => (
+          <span key={p.label} style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+            <span aria-hidden style={{ width: 13, height: 13, borderRadius: 3, background: p.swatch.bg, flex: "none" }} />
+            {p.label}{p.swatch.short !== p.label.replace("เกรด ", "") && <span style={{ color: "#64748b" }}>({p.swatch.short})</span>}
+          </span>
         ))}
       </div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "2px 14px", marginTop: 3, fontSize: 10.5, color: "#475569" }}>
-        {parts.map(p => (
-          <span key={p.label}><span style={{ display: "inline-block", width: 9, height: 9, borderRadius: 2, background: p.color, marginRight: 4, verticalAlign: -1 }} />
-            {p.label} <b>{p.n}</b> คน ({pct(p.n)}%)</span>
-        ))}
-      </div>
+      {absent.length > 0 && <div style={{ fontSize: 10, color: "#64748b", marginTop: 2 }}>ไม่มี: {absent.map(p => p.label).join(", ")}</div>}
     </div>
   );
 }
@@ -66,18 +119,28 @@ function TalentPage({ division, year, items, printedBy }: { division: string; ye
         <div className="muted" style={{ textAlign: "right" }}>หน้า 2<br /><b style={{ fontSize: 13, color: "#0a2463" }}>{items.length} คน</b></div>
       </div>
 
-      <ShareBar title="สัดส่วนกลุ่มศักยภาพ" parts={TALENT_ORDER.map(k => ({ label: TALENT[k].name, n: items.filter(x => x.t.key === k).length,
-        color: TALENT[k].fg }))} />
-      <ShareBar title="สัดส่วนเกรดประเมินประจำปี" parts={GRADES.map(g => ({ label: `เกรด ${g}`, n: items.filter(x => x.r.grade === g).length, color: GRADE_COLOR[g] }))} />
-      <div className="muted" style={{ marginTop: 8, lineHeight: 1.55, fontSize: 10.5 }}>
-        <b style={{ color: TALENT.ni.fg }}>Need Improvement</b>: เกรด D หรือผลงาน/ทักษะต่ำกว่า {LOW}% ·{" "}
-        <b style={{ color: TALENT.hp.fg }}>High Performer</b> / <b style={{ color: TALENT.po.fg }}>High Potential</b>: เกรด B ขึ้นไป ทักษะและวินัย ≥ {HIGH}%
-        ไม่มีใบเตือนลายลักษณ์อักษร ระดับ 1–2 ต้องเป็นกรรมการ ≥ 1 ชุด (ผลงาน ≥ {HIGH}% = High Performer, {LOW}–{HIGH - 1}% = High Potential) ·{" "}
-        <b style={{ color: TALENT.co.fg }}>Core Employee</b>: กรณีอื่นทั้งหมด
-        {items.some(x => x.t.leader) && <div style={{ marginTop: 3 }}>
-          <b>หัวหน้า (ระดับ 3–4)</b>: ใช้ 4 กลุ่มเดียวกัน แต่ช่องทักษะคือคะแนนภาวะผู้นำ/การบริหาร ไม่ใช้เงื่อนไขกรรมการ ·{" "}
-          {TALENT_ORDER.map(k => `${TALENT[k].name} = ${LEADER_ACTION[k]}`).join(" · ")}
-        </div>}
+      <ShareBar title="สัดส่วนกลุ่มศักยภาพ"
+        parts={TALENT_ORDER.map(k => ({ label: TALENT[k].name, n: items.filter(x => x.t.key === k).length, swatch: TALENT_SWATCH[k] }))}
+        allIn={l => `พนักงานทั้งหมดอยู่ในกลุ่ม ${l}`}
+        tip={[
+          <><b>High Performer</b>: ผลงาน ≥ {HIGH}% และทักษะ ≥ {HIGH}%</>,
+          <><b>High Potential</b>: ผลงาน {LOW}–{HIGH - 1}% และทักษะ ≥ {HIGH}%</>,
+          <>สองกลุ่มบนต้องได้เกรด B ขึ้นไป วินัย ≥ {HIGH}% ไม่มีใบเตือนลายลักษณ์อักษร และระดับ 1–2 ต้องเป็นกรรมการ ≥ 1 ชุด</>,
+          <><b>Need Improvement</b>: เกรด D หรือผลงาน/ทักษะต่ำกว่า {LOW}%</>,
+          <><b>Core Employee</b>: กรณีอื่นทั้งหมด</>,
+          <><b>หัวหน้า (ระดับ 3–4)</b>: ช่องทักษะคือภาวะผู้นำ ไม่ใช้เงื่อนไขกรรมการ</>,
+          ...(items.some(x => x.t.leader) ? TALENT_ORDER.map(k => <>หัวหน้า {TALENT[k].name}: {LEADER_ACTION[k]}</>) : []),
+        ]} />
+      <ShareBar title="สัดส่วนเกรดประเมินประจำปี"
+        parts={GRADES.map(g => ({ label: `เกรด ${g}`, n: items.filter(x => x.r.grade === g).length, swatch: GRADE_SWATCH[g] }))}
+        allIn={l => `พนักงานทั้งหมดได้${l}`}
+        tip={[<><b>A</b>: 20 คะแนน</>, <><b>B+</b>: 18–19</>, <><b>B</b>: 16–17</>, <><b>C+</b>: 14–15</>,
+          <><b>C</b>: 12–13 (ผ่านพอดี)</>, <><b>D</b>: ต่ำกว่า 12 (ไม่ผ่าน)</>, <>คะแนนเต็ม 20 ตัดทศนิยมก่อนตัดเกรด</>]} />
+      {/* กระดาษไม่มี tooltip — พิมพ์เกณฑ์แบบย่อแทน */}
+      <div className="eh-printonly" style={{ marginTop: 6, fontSize: 9.5, color: "#475569", lineHeight: 1.45 }}>
+        เกณฑ์: High Performer ผลงาน ≥ {HIGH}% ทักษะ ≥ {HIGH}% · High Potential ผลงาน {LOW}–{HIGH - 1}% ทักษะ ≥ {HIGH}%
+        (ต้องเกรด B ขึ้นไป วินัย ≥ {HIGH}% ไม่มีใบเตือน ระดับ 1–2 เป็นกรรมการ ≥ 1 ชุด) · Need Improvement เกรด D หรือผลงาน/ทักษะ &lt; {LOW}% ·
+        Core Employee กรณีอื่น · หัวหน้าระดับ 3–4 ช่องทักษะคือภาวะผู้นำ ไม่ใช้เงื่อนไขกรรมการ
       </div>
 
       {byDept.map(({ d, rows }) => (
