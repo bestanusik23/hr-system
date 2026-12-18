@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { api, errText } from "./historyApi";
-import { classifyTalent, TALENT, TALENT_ORDER, LOW, HIGH, type Talent, type TalentInput, type TalentKey } from "./talent";
+import { classifyTalent, TALENT, TALENT_ORDER, LEADER_ACTION, LOW, HIGH, type Talent, type TalentInput, type TalentKey } from "./talent";
 import { formatThaiDate } from "../../utils/date";
 import { btn, card, input } from "./styles";
 import DivisionCover, { COVER_CSS, byDeptOrder, type CoverStaff } from "./DivisionCover";
@@ -74,6 +74,10 @@ function TalentPage({ division, year, items, printedBy }: { division: string; ye
         <b style={{ color: TALENT.hp.fg }}>High Performer</b> / <b style={{ color: TALENT.po.fg }}>High Potential</b>: เกรด B ขึ้นไป ทักษะและวินัย ≥ {HIGH}%
         ไม่มีใบเตือนลายลักษณ์อักษร ระดับ 1–2 ต้องเป็นกรรมการ ≥ 1 ชุด (ผลงาน ≥ {HIGH}% = High Performer, {LOW}–{HIGH - 1}% = High Potential) ·{" "}
         <b style={{ color: TALENT.co.fg }}>Core Employee</b>: กรณีอื่นทั้งหมด
+        {items.some(x => x.t.leader) && <div style={{ marginTop: 3 }}>
+          <b>หัวหน้า (ระดับ 3–4)</b>: ใช้ 4 กลุ่มเดียวกัน แต่ช่องทักษะคือคะแนนภาวะผู้นำ/การบริหาร ไม่ใช้เงื่อนไขกรรมการ ·{" "}
+          {TALENT_ORDER.map(k => `${TALENT[k].name} = ${LEADER_ACTION[k]}`).join(" · ")}
+        </div>}
       </div>
 
       {byDept.map(({ d, rows }) => (
@@ -82,11 +86,11 @@ function TalentPage({ division, year, items, printedBy }: { division: string; ye
           <table>
             <thead><tr>
               <th>ชื่อ-สกุล</th><th>ตำแหน่ง</th><th className="num">คะแนน</th><th className="num">เกรด</th>
-              <th className="num">ผลงาน</th><th className="num">ทักษะ</th><th className="num">วินัย</th><th className="num">กรรมการ</th><th>กลุ่ม</th><th>หมายเหตุ</th>
+              <th className="num">ผลงาน</th><th className="num">ทักษะ/ผู้นำ</th><th className="num">วินัย</th><th className="num">กรรมการ</th><th>กลุ่ม</th><th>หมายเหตุ</th>
             </tr></thead>
-            <tbody>{[...rows].sort((a, b) => TALENT_ORDER.indexOf(a.t.key) - TALENT_ORDER.indexOf(b.t.key) || b.r.total - a.r.total).map(({ r, t }) => (
+            <tbody>{[...rows].sort((a, b) => Number(b.t.leader) - Number(a.t.leader) || TALENT_ORDER.indexOf(a.t.key) - TALENT_ORDER.indexOf(b.t.key) || b.r.total - a.r.total).map(({ r, t }) => (
               <tr key={r.id}>
-                <td>{r.full_name}{r.emp_status === "resigned" && <span style={{ color: "#b91c1c" }}> (ลาออก)</span>}</td>
+                <td>{r.full_name}{t.leader && <span style={{ marginLeft: 4, fontSize: 9.5, padding: "0 5px", borderRadius: 4, background: "#e0e7ff", color: "#3730a3", whiteSpace: "nowrap" }}>หัวหน้า</span>}{r.emp_status === "resigned" && <span style={{ color: "#b91c1c" }}> (ลาออก)</span>}</td>
                 <td>{r.position ?? "—"}</td>
                 <td className="num">{r.total.toFixed(2)}</td>
                 <td className="num">{r.grade}</td>

@@ -1,8 +1,10 @@
 // การจัดกลุ่มศักยภาพบุคลากร (Talent Classification) จากผลประเมินประจำปีรายด้าน — ใช้ในรายงานสรุปรายแผนกสำหรับผู้บริหาร
-// ผลงาน = KPI + งานคุณภาพ ; ทักษะ = การเรียนรู้ มนุษยสัมพันธ์ ภาวะผู้นำ ; วินัย = กฎระเบียบและการมีส่วนร่วม
+// ผลงาน = KPI + งานคุณภาพ ; ทักษะ = การเรียนรู้ มนุษยสัมพันธ์ ภาวะผู้นำ/การบริหาร ; วินัย = กฎระเบียบและการมีส่วนร่วม
+// ระดับ 3–4 (หัวหน้าขึ้นไป) ใช้ 4 กลุ่มเดียวกัน แต่แกนทักษะคือภาวะผู้นำ ไม่ใช้เงื่อนไขกรรมการ และคำแนะนำต่างจากพนักงาน
 // ร้อยละคิดจากคะแนนถ่วงน้ำหนักของด้านที่อยู่ในกลุ่มนั้น เทียบคะแนนเต็มถ่วงน้ำหนัก (ตัดทศนิยม ไม่ปัด)
-const PERF = ["ผลงานตาม KPI", "งานคุณภาพ", "บริหารฝ่ายด้านงานคุณภาพ"];
-const COMP = ["การเรียนรู้และพัฒนา", "มนุษยสัมพันธ์และสื่อสาร", "ภาวะผู้นำและบริหาร"];
+const PERF = ["ผลงานตาม KPI", "งานคุณภาพ"];
+// "บริหารฝ่ายด้านงานคุณภาพ" (แบบระดับ 4) เป็นด้านการบริหาร จึงนับเป็นภาวะผู้นำ ไม่ใช่ผลงาน
+const COMP = ["การเรียนรู้และพัฒนา", "มนุษยสัมพันธ์และสื่อสาร", "ภาวะผู้นำและบริหาร", "บริหารฝ่ายด้านงานคุณภาพ"];
 const DISC = ["วินัยและการมีส่วนร่วม"];
 export const LOW = 60, HIGH = 80;
 
@@ -15,12 +17,20 @@ export const TALENT: Record<TalentKey, { name: string; trait: string; action: st
   ni: { name: "Need Improvement", trait: "ผลงานหรือทักษะต่ำกว่าเกณฑ์", action: "จัดทำแผนพัฒนารายบุคคล", bg: "#fee2e2", fg: "#991b1b" },
 };
 
+export const isLeader = (levelGroup: string) => levelGroup === "3" || levelGroup === "4";
+export const LEADER_ACTION: Record<TalentKey, string> = {
+  hp: "พิจารณาพัฒนาสู่ผู้บริหารระดับฝ่าย",
+  po: "พัฒนาทักษะการบริหารเพื่อเตรียมขึ้นระดับฝ่าย",
+  co: "รักษามาตรฐานการบริหารแผนก",
+  ni: "ทบทวนบทบาทการบริหารแผนก",
+};
+
 export interface TalentInput {
   level_group: string; grade: string; scores: { label: string; score: number; max: number }[];
   committees: number; written: number;
 }
 export interface Talent {
-  key: TalentKey; perf: number; comp: number; disc: number | null; committee: boolean | null; why: string[]; note: string | null;
+  key: TalentKey; perf: number; comp: number; disc: number | null; committee: boolean | null; why: string[]; note: string | null; leader: boolean;
 }
 
 function pct(scores: TalentInput["scores"], labels: string[]) {
@@ -55,5 +65,5 @@ export function classifyTalent(r: TalentInput): Talent | null {
   }
   // วินัยต่ำไม่ทำให้ตกกลุ่มเอง (เกรดรวมสะท้อนแล้ว) แต่แจ้งเป็นจุดที่ควรพัฒนา
   const note = disc !== null && disc < LOW ? `วินัยควรพัฒนา` : null;
-  return { key, perf, comp, disc, committee, why, note };
+  return { key, perf, comp, disc, committee, why, note, leader: isLeader(r.level_group) };
 }
