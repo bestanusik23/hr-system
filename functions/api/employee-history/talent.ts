@@ -27,8 +27,21 @@ export const onRequestGet: PagesFunction<Env> = async (ctx) => {
     total: number; grade: string; committees: number; written: number;
   }>()).results ?? [];
 
+  // จำนวนพนักงานที่ต้องประเมินแต่ละแผนก (ไว้เทียบว่าประเมินครบหรือยัง) — เกณฑ์เดียวกับรอบประเมินประจำปี:
+  // บรรจุแล้ว (ไม่ใช่ทดลองงาน ไม่ลาออก) ไม่รวมแพทย์ Part time และรายชื่อเฉพาะประเมิน
+  const staff = (await ctx.env.HR_DB.prepare(`
+    SELECT e.id, e.full_name, e.emp_status, d.name AS department_name, dv.name AS division_name
+    FROM employees e
+    LEFT JOIN departments d ON d.id = e.department_id
+    LEFT JOIN divisions dv ON dv.id = e.division_id
+    WHERE COALESCE(e.eval_only,0) = 0 AND e.emp_status NOT IN ('resigned', 'probation')
+      AND COALESCE(e.emp_type,'') NOT LIKE 'Part%time%' AND ${NOT_DOCTOR_SQL}
+    ORDER BY dv.name, d.name, e.full_name
+  `).all<{ id: number; full_name: string; emp_status: string; department_name: string | null; division_name: string | null }>()).results ?? [];
+
   return Response.json({
     ok: true,
+    staff,
     rows: rows.map(({ scores_json, ...r }) => ({
       ...r,
       scores: (JSON.parse(scores_json) as { name: string; score: number; max: number }[])
