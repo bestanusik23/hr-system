@@ -30,7 +30,13 @@ export const SHEET_CSS = `
   .eh-two { display: grid; grid-template-columns: 1.15fr 1fr; gap: 12px 22px; margin-top: 12px; }
   .eh-two > div { min-width: 0; }
   .eh-tiles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 12px; }
+  .eh-sign { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 18px; text-align: center; font-size: 11px; break-inside: avoid; }
+  .eh-sign > div { min-width: 0; }
+  .eh-sign-line { margin-top: 22px; border-bottom: 1px dotted #64748b; text-align: left; color: #64748b; padding-bottom: 1px; }
+  .eh-sign-name { margin-top: 4px; font-weight: 600; color: #1c2333; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+  .eh-sign-title { font-size: 10px; color: #475569; line-height: 1.3; min-height: 26px; }
   @media screen and (max-width: 720px) {
+    .eh-sign { grid-template-columns: repeat(2, 1fr); }
     .eh-sheet { padding: 20px 16px; }
     .eh-two { grid-template-columns: minmax(0, 1fr); }
     .eh-tiles { grid-template-columns: repeat(2, 1fr); }
@@ -257,6 +263,23 @@ export default function HistorySheet({ data, year, radar, previous, printedBy }:
             <More n={data.warnings.length - MAX_WARN} unit="ครั้ง" />
           </>}
         </div>
+      </div>
+
+      <div className="eh-sign">
+        {[
+          { role: "พนักงานผู้ถูกประเมิน", name: e.full_name, title: e.position },
+          { role: "หัวหน้าแผนก" },
+          { role: "รองผู้อำนวยการฝ่าย" },
+          { role: "", name: "นายอนุสิกข์ ทองแผ่น", title: "รองผู้อำนวยการฝ่ายบริหารค่าตอบแทนและพัฒนาคุณภาพ" },
+        ].map((s, i) => (
+          <div key={i}>
+            <div className="eh-sign-line">ลงชื่อ</div>
+            <div className="eh-sign-name">({s.name || " ".repeat(40)})</div>
+            <div className="eh-sign-title">{s.title || "ตำแหน่ง ......................................"}</div>
+            <div className="muted">{s.role || " "}</div>
+            <div className="muted">วันที่ ......../......../........</div>
+          </div>
+        ))}
       </div>
 
       <div className="muted" style={{ marginTop: 14, paddingTop: 6, borderTop: "1px solid #dfe5f0", display: "flex", justifyContent: "space-between", gap: 12, fontSize: 10 }}>
