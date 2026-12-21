@@ -2,9 +2,9 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import * as XLSX from "xlsx";
 import { useAuth, hasRole } from "../../context/AuthContext";
 import {
-  type OtCategory, type OtMonthlyEntry, type OtFactor, type OtSignoff, type OtApproverOption,
+  type OtCategory, type OtMonthlyEntry, type OtFactor, type OtSignoff, type OtApproverOption, type OtUnitEntry,
   groupCategories, formatYearMonthShort, formatYearMonthLong, monthsOfFiscalYear,
-  fmtNum, monthTotal, diffLabel, entryFor,
+  fmtNum, monthTotal, diffLabel, entryFor, OT_UNITS, positionLabel,
 } from "./otBudgetApi";
 
 const NAVY = "#1F3864";
@@ -17,6 +17,7 @@ export default function ReportTab({ year, onYearChange }: {
   const { user } = useAuth();
   const [categories, setCategories] = useState<OtCategory[]>([]);
   const [entries, setEntries] = useState<OtMonthlyEntry[]>([]);
+  const [unitEntries, setUnitEntries] = useState<OtUnitEntry[]>([]);
   const [factors, setFactors] = useState<OtFactor[]>([]);
   const [signoff, setSignoff] = useState<OtSignoff | null>(null);
   const [approverOptions, setApproverOptions] = useState<OtApproverOption[]>([]);
@@ -40,12 +41,12 @@ export default function ReportTab({ year, onYearChange }: {
       fetch(`/api/ot-budget/signoff?year=${year}`).then(r => r.json()),
     ]).then(([c, m, f, s]: [
       { ok: boolean; categories: OtCategory[] },
-      { ok: boolean; entries: OtMonthlyEntry[] },
+      { ok: boolean; entries: OtMonthlyEntry[]; units?: OtUnitEntry[] },
       { ok: boolean; factors: OtFactor[] },
       { ok: boolean; signoff: OtSignoff; approverOptions: OtApproverOption[] },
     ]) => {
       if (c.ok) setCategories(c.categories);
-      if (m.ok) setEntries(m.entries);
+      if (m.ok) { setEntries(m.entries); setUnitEntries(m.units ?? []); }
       if (f.ok) setFactors(f.factors);
       if (s.ok) { setSignoff(s.signoff); setApproverOptions(s.approverOptions ?? []); }
       setLoading(false);
@@ -71,6 +72,14 @@ export default function ReportTab({ year, onYearChange }: {
     months.filter(m => { const t = monthTotal(entries, m); return t.actual > t.budget; }).length,
   [entries, months]);
   const pctUsed = yearTotals.budget > 0 ? (yearTotals.actual / yearTotals.budget) * 100 : 0;
+
+  // ฝ่ายการพยาบาลแยกหน่วยงาน: แสดงเฉพาะเดือนที่กรอกยอดแยกไว้
+  const splitCats = useMemo(() => categories.filter(c => c.unit_split), [categories]);
+  const unitMonths = useMemo(() => allMonths.filter(m => unitEntries.some(u => u.year_month === m)), [allMonths, unitEntries]);
+  const unitCell = (m: string, catId: number, unit: string) =>
+    unitEntries.find(u => u.year_month === m && u.category_id === catId && u.unit === unit);
+  const unitMonthTotal = (m: string) => unitEntries.filter(u => u.year_month === m)
+    .reduce((t, u) => ({ budget: t.budget + u.budget_amount, actual: t.actual + u.actual_amount }), { budget: 0, actual: 0 });
 
   const factorsByMonth = useMemo(() => {
     const map = new Map<string, OtFactor[]>();
@@ -133,6 +142,18 @@ export default function ReportTab({ year, onYearChange }: {
     const ws = XLSX.utils.aoa_to_sheet(aoa);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, year);
+
+    if (unitMonths.length && splitCats.length) {
+      const u: (string | number)[][] = [[`OT ฝ่ายการพยาบาล แยกหน่วยงาน ปี ${year}`], []];
+      u.push(["เดือน", ...OT_UNITS.flatMap(x => [x.label, ...Array(splitCats.length - 1).fill("")]), "รวม"]);
+      u.push(["", ...OT_UNITS.flatMap(() => splitCats.map(positionLabel)), ""]);
+      for (const m of unitMonths) {
+        const t = unitMonthTotal(m);
+        u.push([`${formatYearMonthShort(m)} (Budget)`, ...OT_UNITS.flatMap(x => splitCats.map(c => unitCell(m, c.id, x.key)?.budget_amount ?? 0)), t.budget]);
+        u.push([`${formatYearMonthShort(m)} (Actual)`, ...OT_UNITS.flatMap(x => splitCats.map(c => unitCell(m, c.id, x.key)?.actual_amount ?? 0)), t.actual]);
+      }
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(u), "ฝ่ายการพยาบาล");
+    }
     XLSX.writeFile(wb, `ประมาณการ_OT_ปี_${year}.xlsx`);
   }
 
@@ -184,6 +205,8 @@ export default function ReportTab({ year, onYearChange }: {
             text-align: right; font-size: 6pt; color: #64748b; }
           .ot-signoff-row { margin-top: 14px !important; gap: 10px !important; }
           .ot-signoff-row * { font-size: 7pt !important; }
+          .ot-unit-card { break-before: page; border: none !important; box-shadow: none !important; padding: 0 !important; }
+          .ot-unit-card .ot-table { width: 100%; font-size: 7pt; }
         }
       `}</style>
 
@@ -382,6 +405,61 @@ export default function ReportTab({ year, onYearChange }: {
           );
         })}
       </div>
+
+      {/* ฝ่ายการพยาบาล แยกหน่วยงาน x ตำแหน่ง (พิมพ์เป็นหน้า 2) */}
+      {unitMonths.length > 0 && splitCats.length > 0 && (
+        <div className="ot-report-card ot-unit-card" style={{ background: "#fff", border: "1px solid #E6EBF5", borderRadius: 14,
+          padding: "18px 20px", marginTop: 20 }}>
+          <div style={{ fontWeight: 800, color: NAVY, fontSize: 15, marginBottom: 4 }}>
+            OT ฝ่ายการพยาบาล แยกหน่วยงานและตำแหน่ง — ปีงบ {year}
+          </div>
+          <div style={{ fontSize: 12, color: "#6B7A99", marginBottom: 12 }}>
+            แสดงเฉพาะเดือนที่กรอกยอดแยกหน่วยงานไว้ · ยอดรวมเท่ากับหมวด {splitCats.map(c => c.name).join(" + ")} ในตารางหลัก
+          </div>
+          <div className="ot-table-wrap">
+            <table className="ot-table" style={{ minWidth: 760 }}>
+              <thead>
+                <tr>
+                  <th className="ot-month-th" rowSpan={2} style={{ minWidth: 110 }}>เดือน</th>
+                  {OT_UNITS.map(u => <th key={u.key} colSpan={splitCats.length}>{u.label}</th>)}
+                  <th rowSpan={2}>รวม</th>
+                </tr>
+                <tr>
+                  {OT_UNITS.flatMap(u => splitCats.map(c => <th key={`${u.key}-${c.id}`}>{positionLabel(c)}</th>))}
+                </tr>
+              </thead>
+              <tbody>
+                {unitMonths.map(m => {
+                  const t = unitMonthTotal(m);
+                  return (
+                    <Fragment key={m}>
+                      <tr>
+                        <td className="ot-month-cell" rowSpan={2}>{formatYearMonthShort(m)}</td>
+                        {OT_UNITS.flatMap(u => splitCats.map(c => (
+                          <td key={`${u.key}-${c.id}`} style={{ background: BUDGET_BG }}>{fmtNum(unitCell(m, c.id, u.key)?.budget_amount ?? 0)}</td>
+                        )))}
+                        <td style={{ background: BUDGET_BG, fontWeight: 700 }}>{fmtNum(t.budget)}</td>
+                      </tr>
+                      <tr>
+                        {OT_UNITS.flatMap(u => splitCats.map(c => {
+                          const e = unitCell(m, c.id, u.key);
+                          const over = (e?.actual_amount ?? 0) > (e?.budget_amount ?? 0) && (e?.actual_amount ?? 0) > 0;
+                          return (
+                            <td key={`${u.key}-${c.id}`} style={over ? { background: "#fee2e2", color: "#dc2626", fontWeight: 700 } : undefined}>
+                              {fmtNum(e?.actual_amount ?? 0)}
+                            </td>
+                          );
+                        }))}
+                        <td style={{ fontWeight: 700, color: t.actual > t.budget && t.actual > 0 ? "#dc2626" : undefined }}>{fmtNum(t.actual)}</td>
+                      </tr>
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {/* Print-only credit: which system produced this document, and when */}
       <div className="ot-credit">

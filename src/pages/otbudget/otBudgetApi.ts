@@ -4,6 +4,25 @@
 
 export interface OtCategory {
   id: number; group_name: string; name: string; sort_order: number; is_active: number;
+  unit_split?: number;   // 1 = แยกยอดตามหน่วยงาน IPD/OPD/ER/CHECK UP (RN, Na ฝ่ายการพยาบาล)
+}
+
+// หน่วยงานของฝ่ายการพยาบาลที่ใช้แยกยอด OT
+export const OT_UNITS = [
+  { key: "IPD", label: "IPD" }, { key: "OPD", label: "OPD" },
+  { key: "ER", label: "ER" }, { key: "CHECKUP", label: "CHECK UP" },
+] as const;
+export type OtUnit = typeof OT_UNITS[number]["key"];
+
+export interface OtUnitEntry {
+  year_month: string; category_id: number; unit: OtUnit; budget_amount: number; actual_amount: number;
+}
+
+/** ชื่อตำแหน่งของหมวดที่แยกหน่วยงาน: RN → พยาบาลวิชาชีพ (RN), Na → PN / NA */
+export function positionLabel(c: OtCategory): string {
+  if (c.name === "RN") return "พยาบาลวิชาชีพ (RN)";
+  if (c.name === "Na") return "PN / NA";
+  return c.name;
 }
 
 export interface OtMonthlyEntry {

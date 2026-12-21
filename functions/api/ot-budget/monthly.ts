@@ -4,7 +4,9 @@ import { canAccessOtBudget } from "../../lib/otBudgetAccess";
 
 // GET   /api/ot-budget/monthly?year=2569         → ทุกหมวด x 12 เดือนของปีงบนั้น (เติม 0 ถ้ายังไม่กรอก)
 // PATCH /api/ot-budget/monthly                    → บันทึก budget/actual ทั้งชุดของ 1 เดือน (hr/admin/deputyHR)
-//   body: { year_month: "2569-07", paid_date?: string, entries: [{ category_id, budget_amount, actual_amount }] }
+//   body: { year_month: "2569-07", paid_date?: string, entries: [{ category_id, budget_amount, actual_amount, units? }] }
+//   units (เฉพาะหมวด unit_split = RN / Na ฝ่ายการพยาบาล): [{ unit: IPD|OPD|ER|CHECKUP, budget_amount, actual_amount }]
+//   ถ้ามียอดแยกหน่วยงาน ยอดของหมวดหลัก = ผลรวมของหน่วยงาน (ไม่ใช้ค่าที่ส่งมา)
 
 interface MonthlyRow {
   year_month: string; category_id: number; budget_amount: number; actual_amount: number;
@@ -12,6 +14,10 @@ interface MonthlyRow {
 }
 
 const canEdit = (role: string) => ["hr", "admin", "deputyHR"].includes(role);
+const UNITS = ["IPD", "OPD", "ER", "CHECKUP"];
+
+interface UnitRow { year_month: string; category_id: number; unit: string; budget_amount: number; actual_amount: number }
+const validAmount = (v: unknown) => v === undefined || (typeof v === "number" && Number.isFinite(v) && v >= 0);
 
 export const onRequestGet: PagesFunction<Env> = async (ctx) => {
   const user = await getSessionUser(ctx.env.HR_DB, getTokenFromCookie(ctx.request));
@@ -26,8 +32,12 @@ export const onRequestGet: PagesFunction<Env> = async (ctx) => {
     `SELECT year_month, category_id, budget_amount, actual_amount, paid_date, updated_by, updated_at
      FROM ot_monthly WHERE year_month LIKE ? ORDER BY year_month, category_id`
   ).bind(`${year}-%`).all<MonthlyRow>();
+  const units = await ctx.env.HR_DB.prepare(
+    `SELECT year_month, category_id, unit, budget_amount, actual_amount
+     FROM ot_monthly_unit WHERE year_month LIKE ? ORDER BY year_month, category_id`
+  ).bind(`${year}-%`).all<UnitRow>();
 
-  return Response.json({ ok: true, year, entries: rows.results ?? [] });
+  return Response.json({ ok: true, year, entries: rows.results ?? [], units: units.results ?? [] });
 };
 
 export const onRequestPatch: PagesFunction<Env> = async (ctx) => {
@@ -37,7 +47,8 @@ export const onRequestPatch: PagesFunction<Env> = async (ctx) => {
 
   const body = await ctx.request.json().catch(() => ({})) as {
     year_month?: string; paid_date?: string | null;
-    entries?: { category_id?: number; budget_amount?: number; actual_amount?: number }[];
+    entries?: { category_id?: number; budget_amount?: number; actual_amount?: number;
+      units?: { unit?: string; budget_amount?: number; actual_amount?: number }[] }[];
   };
 
   const yearMonth = (body.year_month ?? "").trim();
@@ -48,13 +59,17 @@ export const onRequestPatch: PagesFunction<Env> = async (ctx) => {
   for (const e of body.entries) {
     if (!Number.isFinite(e.category_id))
       return Response.json({ ok: false, error: "รายการมีหมวดไม่ถูกต้อง" }, { status: 400 });
-    for (const v of [e.budget_amount, e.actual_amount]) {
-      if (v !== undefined && (typeof v !== "number" || !Number.isFinite(v) || v < 0))
-        return Response.json({ ok: false, error: "ยอดเงินต้องเป็นตัวเลขไม่ติดลบ" }, { status: 400 });
+    if (![e.budget_amount, e.actual_amount].every(validAmount))
+      return Response.json({ ok: false, error: "ยอดเงินต้องเป็นตัวเลขไม่ติดลบ" }, { status: 400 });
+    if (e.units !== undefined) {
+      if (!Array.isArray(e.units) || e.units.some(u => !UNITS.includes(String(u?.unit)) || ![u.budget_amount, u.actual_amount].every(validAmount)))
+        return Response.json({ ok: false, error: "ยอดแยกหน่วยงานไม่ถูกต้อง" }, { status: 400 });
     }
   }
 
   const db = ctx.env.HR_DB;
+  const splitIds = new Set(((await db.prepare("SELECT id FROM ot_categories WHERE unit_split = 1").all<{ id: number }>())
+    .results ?? []).map(r => r.id));
   const actor = user.full_name ?? user.username ?? "";
   const paidDate = typeof body.paid_date === "string" && body.paid_date.trim() ? body.paid_date.trim() : null;
 
@@ -69,8 +84,23 @@ export const onRequestPatch: PagesFunction<Env> = async (ctx) => {
   const statements = [];
   for (const e of body.entries) {
     const categoryId = Number(e.category_id);
-    const budget = e.budget_amount ?? 0;
-    const actual = e.actual_amount ?? 0;
+    let budget = e.budget_amount ?? 0;
+    let actual = e.actual_amount ?? 0;
+
+    // แยกหน่วยงาน: แทนที่ยอดของเดือนนี้ทั้งชุด ถ้ามีตัวเลขสักช่อง ยอดหมวดหลัก = ผลรวม
+    if (e.units !== undefined && splitIds.has(categoryId)) {
+      const units = e.units.filter(u => (u.budget_amount ?? 0) > 0 || (u.actual_amount ?? 0) > 0);
+      statements.push(db.prepare("DELETE FROM ot_monthly_unit WHERE year_month = ? AND category_id = ?").bind(yearMonth, categoryId));
+      for (const u of units) {
+        statements.push(db.prepare(
+          "INSERT INTO ot_monthly_unit (year_month, category_id, unit, budget_amount, actual_amount, updated_by) VALUES (?,?,?,?,?,?)"
+        ).bind(yearMonth, categoryId, u.unit, u.budget_amount ?? 0, u.actual_amount ?? 0, actor));
+      }
+      if (units.length) {
+        budget = units.reduce((s, u) => s + (u.budget_amount ?? 0), 0);
+        actual = units.reduce((s, u) => s + (u.actual_amount ?? 0), 0);
+      }
+    }
 
     if (isLocked) {
       const existing = await db.prepare(

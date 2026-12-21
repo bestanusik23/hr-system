@@ -8,7 +8,7 @@ import { canAccessOtBudget } from "../../lib/otBudgetAccess";
 // DELETE /api/ot-budget/categories?id=1  → ปิดใช้งานหมวด (soft delete — ไม่ลบข้อมูลย้อนหลัง)
 
 interface CategoryRow {
-  id: number; group_name: string; name: string; sort_order: number; is_active: number;
+  id: number; group_name: string; name: string; sort_order: number; is_active: number; unit_split: number;
 }
 
 const canManage = (role: string) => ["hr", "admin", "deputyHR"].includes(role);
@@ -19,7 +19,7 @@ export const onRequestGet: PagesFunction<Env> = async (ctx) => {
   if (!canAccessOtBudget(user.role)) return Response.json({ ok: false, error: "Forbidden" }, { status: 403 });
 
   const rows = await ctx.env.HR_DB.prepare(
-    "SELECT id, group_name, name, sort_order, is_active FROM ot_categories WHERE is_active = 1 ORDER BY sort_order"
+    "SELECT id, group_name, name, sort_order, is_active, unit_split FROM ot_categories WHERE is_active = 1 ORDER BY sort_order"
   ).all<CategoryRow>();
   return Response.json({ ok: true, categories: rows.results ?? [] });
 };

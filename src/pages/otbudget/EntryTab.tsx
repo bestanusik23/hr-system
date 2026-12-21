@@ -1,14 +1,20 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import {
-  type OtCategory, type OtMonthlyEntry, type OtFactor,
-  groupCategories, formatYearMonthLong, monthsOfFiscalYear, entryFor,
+  type OtCategory, type OtMonthlyEntry, type OtFactor, type OtUnitEntry, type OtUnit,
+  groupCategories, formatYearMonthLong, monthsOfFiscalYear, entryFor, OT_UNITS, positionLabel,
 } from "./otBudgetApi";
+
+type Pair = { budget: string; actual: string };
+const sumUnits = (u: Partial<Record<OtUnit, Pair>> | undefined, f: keyof Pair) =>
+  OT_UNITS.reduce((s, x) => s + Number(u?.[x.key]?.[f] || 0), 0);
+const hasUnitValues = (u: Partial<Record<OtUnit, Pair>> | undefined) => sumUnits(u, "budget") + sumUnits(u, "actual") > 0;
 
 const NAVY = "#1F3864";
 
 export default function EntryTab({ year, onYearChange }: { year: string; onYearChange: (y: string) => void }) {
   const [categories, setCategories] = useState<OtCategory[]>([]);
   const [entries, setEntries] = useState<OtMonthlyEntry[]>([]);
+  const [unitEntries, setUnitEntries] = useState<OtUnitEntry[]>([]);
   const [factors, setFactors] = useState<OtFactor[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -19,7 +25,8 @@ export default function EntryTab({ year, onYearChange }: { year: string; onYearC
   const [yearMonth, setYearMonth] = useState<string>(months[0]);
   useEffect(() => { if (!months.includes(yearMonth)) setYearMonth(months[0]); }, [months]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const [form, setForm] = useState<Record<number, { budget: string; actual: string }>>({});
+  const [form, setForm] = useState<Record<number, Pair>>({});
+  const [unitForm, setUnitForm] = useState<Record<number, Partial<Record<OtUnit, Pair>>>>({});
   const [paidDate, setPaidDate] = useState("");
   const [newFactor, setNewFactor] = useState("");
 
@@ -31,11 +38,11 @@ export default function EntryTab({ year, onYearChange }: { year: string; onYearC
       fetch(`/api/ot-budget/factors?year=${year}`).then(r => r.json()),
     ]).then(([c, m, f]: [
       { ok: boolean; categories: OtCategory[] },
-      { ok: boolean; entries: OtMonthlyEntry[] },
+      { ok: boolean; entries: OtMonthlyEntry[]; units?: OtUnitEntry[] },
       { ok: boolean; factors: OtFactor[] },
     ]) => {
       if (c.ok) setCategories(c.categories);
-      if (m.ok) setEntries(m.entries);
+      if (m.ok) { setEntries(m.entries); setUnitEntries(m.units ?? []); }
       if (f.ok) setFactors(f.factors);
       setLoading(false);
     }).catch(() => setLoading(false));
@@ -44,16 +51,25 @@ export default function EntryTab({ year, onYearChange }: { year: string; onYearC
   useEffect(() => { load(); }, [year]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    const next: Record<number, { budget: string; actual: string }> = {};
+    const next: Record<number, Pair> = {};
+    const nextUnits: Record<number, Partial<Record<OtUnit, Pair>>> = {};
     for (const c of categories) {
       const e = entryFor(entries, yearMonth, c.id);
       next[c.id] = { budget: String(e?.budget_amount ?? 0), actual: String(e?.actual_amount ?? 0) };
+      if (c.unit_split) {
+        nextUnits[c.id] = {};
+        for (const u of OT_UNITS) {
+          const ue = unitEntries.find(x => x.year_month === yearMonth && x.category_id === c.id && x.unit === u.key);
+          nextUnits[c.id][u.key] = { budget: String(ue?.budget_amount ?? 0), actual: String(ue?.actual_amount ?? 0) };
+        }
+      }
     }
     setForm(next);
+    setUnitForm(nextUnits);
     const anyPaidDate = entries.find(e => e.year_month === yearMonth && e.paid_date)?.paid_date;
     setPaidDate(anyPaidDate ?? "");
     setSaved(false);
-  }, [yearMonth, entries, categories]);
+  }, [yearMonth, entries, unitEntries, categories]);
 
   const groups = useMemo(() => groupCategories(categories), [categories]);
   const monthFactors = factors.filter(f => f.year_month === yearMonth);
@@ -62,6 +78,15 @@ export default function EntryTab({ year, onYearChange }: { year: string; onYearC
     if (value !== "" && (!/^\d*$/.test(value))) return; // digits only
     setForm(prev => ({ ...prev, [catId]: { ...prev[catId], [field]: value } }));
   }
+
+  function updateUnit(catId: number, unit: OtUnit, field: "budget" | "actual", value: string) {
+    if (value !== "" && (!/^\d*$/.test(value))) return; // digits only
+    setUnitForm(prev => ({ ...prev, [catId]: { ...prev[catId], [unit]: { budget: "0", actual: "0", ...prev[catId]?.[unit], [field]: value } } }));
+  }
+
+  // หมวดที่แยกหน่วยงานและกรอกยอดหน่วยงานแล้ว: ยอดรวม = ผลรวมของหน่วยงาน (แก้ช่องรวมเองไม่ได้)
+  const shownValue = (c: OtCategory, f: keyof Pair) =>
+    c.unit_split && hasUnitValues(unitForm[c.id]) ? String(sumUnits(unitForm[c.id], f)) : (form[c.id]?.[f] ?? "");
 
   async function save() {
     setError(""); setSaved(false);
@@ -77,8 +102,13 @@ export default function EntryTab({ year, onYearChange }: { year: string; onYearC
       paid_date: paidDate || null,
       entries: categories.map(c => ({
         category_id: c.id,
-        budget_amount: Number(form[c.id]?.budget || 0),
-        actual_amount: Number(form[c.id]?.actual || 0),
+        budget_amount: Number(shownValue(c, "budget") || 0),
+        actual_amount: Number(shownValue(c, "actual") || 0),
+        ...(c.unit_split ? { units: OT_UNITS.map(u => ({
+          unit: u.key,
+          budget_amount: Number(unitForm[c.id]?.[u.key]?.budget || 0),
+          actual_amount: Number(unitForm[c.id]?.[u.key]?.actual || 0),
+        })) } : {}),
       })),
     };
     const res = await fetch("/api/ot-budget/monthly", {
@@ -139,17 +169,33 @@ export default function EntryTab({ year, onYearChange }: { year: string; onYearC
             <div style={{ fontSize: 11, color: "#94a3b8", fontWeight: 700 }} />
             <div style={{ fontSize: 11, color: "#94a3b8", fontWeight: 700, textAlign: "center" }}>Budget</div>
             <div style={{ fontSize: 11, color: "#94a3b8", fontWeight: 700, textAlign: "center" }}>Actual</div>
-            {g.categories.map(c => (
-              <Fragment key={c.id}>
-                <div style={{ fontSize: 13, color: "#334155" }}>{c.name}</div>
-                <input value={form[c.id]?.budget ?? ""} onChange={e => updateField(c.id, "budget", e.target.value)}
-                  inputMode="numeric" style={{ padding: "6px 10px", borderRadius: 8, border: "1px solid #E6EBF5",
-                  fontFamily: "inherit", textAlign: "right" }} />
-                <input value={form[c.id]?.actual ?? ""} onChange={e => updateField(c.id, "actual", e.target.value)}
-                  inputMode="numeric" style={{ padding: "6px 10px", borderRadius: 8, border: "1px solid #E6EBF5",
-                  fontFamily: "inherit", textAlign: "right" }} />
-              </Fragment>
-            ))}
+            {g.categories.map(c => {
+              const locked = !!c.unit_split && hasUnitValues(unitForm[c.id]);
+              const inputStyle = { padding: "6px 10px", borderRadius: 8, border: "1px solid #E6EBF5",
+                fontFamily: "inherit", textAlign: "right" as const };
+              const totalStyle = locked ? { ...inputStyle, background: "#F2F5FB", fontWeight: 700, color: NAVY } : inputStyle;
+              return (
+                <Fragment key={c.id}>
+                  <div style={{ fontSize: 13, color: "#334155", fontWeight: c.unit_split ? 700 : 400 }}>
+                    {c.unit_split ? `${c.name} — ${positionLabel(c)}` : c.name}
+                    {locked && <span style={{ fontSize: 11, color: "#94a3b8", fontWeight: 400 }}> (รวมจากหน่วยงาน)</span>}
+                  </div>
+                  <input value={shownValue(c, "budget")} readOnly={locked}
+                    onChange={e => updateField(c.id, "budget", e.target.value)} inputMode="numeric" style={totalStyle} />
+                  <input value={shownValue(c, "actual")} readOnly={locked}
+                    onChange={e => updateField(c.id, "actual", e.target.value)} inputMode="numeric" style={totalStyle} />
+                  {!!c.unit_split && OT_UNITS.map(u => (
+                    <Fragment key={u.key}>
+                      <div style={{ fontSize: 12.5, color: "#64748b", paddingLeft: 18 }}>↳ {u.label}</div>
+                      <input value={unitForm[c.id]?.[u.key]?.budget ?? ""} inputMode="numeric" style={inputStyle}
+                        onChange={e => updateUnit(c.id, u.key, "budget", e.target.value)} />
+                      <input value={unitForm[c.id]?.[u.key]?.actual ?? ""} inputMode="numeric" style={inputStyle}
+                        onChange={e => updateUnit(c.id, u.key, "actual", e.target.value)} />
+                    </Fragment>
+                  ))}
+                </Fragment>
+              );
+            })}
           </div>
         </div>
       ))}
