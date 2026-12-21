@@ -60,7 +60,7 @@ export interface ApiExtra { employee_id: number; age: number | null; sourcing_ch
 export interface ApiLaborCost { pay_month: string; line: string; regular: number; ot: number; shift: number; ot_shift: number; headcount: number }
 export interface ApiPayrollDept { dept_name: string; line: string }
 /** Actual OT/shift pay from เมนู ประมาณการ OT และจ่ายจริง. year_month is พ.ศ. ("2569-10") = the month the work was done. */
-export interface ApiOtActual { year_month: string; category: string; amount: number }
+export interface ApiOtActual { year_month: string; category: string; header_path?: string | null; amount: number }
 export interface ApiData { employees: ApiEmployee[]; plan: ApiPlan[]; lineMap: ApiLineMap[]; extras: ApiExtra[]; laborCost: ApiLaborCost[]; payrollDeptMap: ApiPayrollDept[]; otActual: ApiOtActual[] }
 
 export async function fetchHqData(): Promise<ApiData> {
@@ -251,6 +251,16 @@ const OT_CATEGORY_LINE: Record<string, Line> = {
   "cash.": "สายบัญชีและการเงิน", "บัญชี/IT": "สายบัญชีและการเงิน",
   "Reg.": "สายสนับสนุนบริการ", "อื่นๆ": "สายสนับสนุนบริการ",
 };
+/** หมวด OT แบบหัวตารางหลายชั้น (ปีงบ 2570 เป็นต้นไป): จับสายงานจากฝ่ายในชั้นบนสุดของ header_path */
+const OT_DIVISION_LINE: Record<string, Line> = {
+  "ฝ่ายบริการ": "สายการพยาบาล", "ฝ่ายเทคนิคบริการ": "สนับสนุนทางการแพทย์",
+  "ฝ่ายพัฒนาองค์กร": "สายสนับสนุนบริการ", "ฝ่ายการเงิน": "สายบัญชีและการเงิน",
+};
+function otLine(o: ApiOtActual): Line {
+  const division = o.header_path ? norm(o.header_path.split("|")[0]) : "";
+  return OT_DIVISION_LINE[division] ?? OT_CATEGORY_LINE[norm(o.category)] ?? "สายการพยาบาล";
+}
+
 export interface HqReport {
   year: number; months: string[];
   manpower: ManpowerRow[];
@@ -346,7 +356,7 @@ export function buildReportForMonths(data: ApiData, months: string[], lists: Tem
     const amount = Number(o.amount) || 0;
     if (!amount) continue;
     const ceMonth = `${Number(o.year_month.slice(0, 4)) - 543}${o.year_month.slice(4, 7)}`;
-    const line = OT_CATEGORY_LINE[norm(o.category)] ?? "สายการพยาบาล";
+    const line = otLine(o);
     menuOt.set(`${ceMonth}|${line}`, (menuOt.get(`${ceMonth}|${line}`) ?? 0) + amount);
   }
   const menuMonths = new Set(data.otActual.filter(o => Number(o.amount) > 0).map(o => `${Number(o.year_month.slice(0, 4)) - 543}${o.year_month.slice(4, 7)}`));

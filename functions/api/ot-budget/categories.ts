@@ -8,7 +8,7 @@ import { canAccessOtBudget } from "../../lib/otBudgetAccess";
 // DELETE /api/ot-budget/categories?id=1  → ปิดใช้งานหมวด (soft delete — ไม่ลบข้อมูลย้อนหลัง)
 
 interface CategoryRow {
-  id: number; group_name: string; name: string; sort_order: number; is_active: number; unit_split: number; end_year: number | null;
+  id: number; group_name: string; name: string; sort_order: number; is_active: number; unit_split: number; end_year: number | null; start_year: number | null; header_path: string | null;
 }
 
 const canManage = (role: string) => ["hr", "admin", "deputyHR"].includes(role);
@@ -18,11 +18,14 @@ export const onRequestGet: PagesFunction<Env> = async (ctx) => {
   if (!user) return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
   if (!canAccessOtBudget(user.role)) return Response.json({ ok: false, error: "Forbidden" }, { status: 403 });
 
-  // ?year=2570 → ตัดหมวดที่ยกเลิกไปก่อนปีนั้นออก (end_year < year); ไม่ส่ง year = ทุกหมวดที่เปิดใช้ (หน้าตั้งค่า)
+  // ?year=2570 → เฉพาะหมวดที่ใช้ในปีนั้น (start_year <= year <= end_year); ไม่ส่ง year = ทุกหมวดที่เปิดใช้ (หน้าตั้งค่า)
   const year = Number(new URL(ctx.request.url).searchParams.get("year"));
-  const cols = "SELECT id, group_name, name, sort_order, is_active, unit_split, end_year FROM ot_categories WHERE is_active = 1";
+  const cols = `SELECT id, group_name, name, sort_order, is_active, unit_split, end_year, start_year, header_path
+                FROM ot_categories WHERE is_active = 1`;
   const rows = Number.isInteger(year) && year > 0
-    ? await ctx.env.HR_DB.prepare(`${cols} AND (end_year IS NULL OR end_year >= ?) ORDER BY sort_order`).bind(year).all<CategoryRow>()
+    ? await ctx.env.HR_DB.prepare(
+        `${cols} AND (start_year IS NULL OR start_year <= ?) AND (end_year IS NULL OR end_year >= ?) ORDER BY sort_order`
+      ).bind(year, year).all<CategoryRow>()
     : await ctx.env.HR_DB.prepare(`${cols} ORDER BY sort_order`).all<CategoryRow>();
   return Response.json({ ok: true, categories: rows.results ?? [] });
 };

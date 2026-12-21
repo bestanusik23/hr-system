@@ -3,7 +3,7 @@ import * as XLSX from "xlsx";
 import { useAuth, hasRole } from "../../context/AuthContext";
 import {
   type OtCategory, type OtMonthlyEntry, type OtFactor, type OtSignoff, type OtApproverOption, type OtUnitEntry,
-  groupCategories, formatYearMonthShort, formatYearMonthLong, monthsOfFiscalYear,
+  groupCategories, buildHeaderRows, formatYearMonthShort, formatYearMonthLong, monthsOfFiscalYear,
   fmtNum, monthTotal, diffLabel, entryFor, OT_UNITS, positionLabel,
 } from "./otBudgetApi";
 
@@ -56,6 +56,8 @@ export default function ReportTab({ year, onYearChange }: {
   useEffect(() => { load(); }, [year]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const groups = useMemo(() => groupCategories(categories), [categories]);
+  // หัวตารางหลายชั้น (ปี 2570: ฝ่าย > หน่วยงาน > ER/OPD > ตำแหน่ง; ปีเก่า: กลุ่ม > หมวด)
+  const headerRows = useMemo(() => buildHeaderRows(categories), [categories]);
   const allMonths = useMemo(() => monthsOfFiscalYear(year), [year]);
   // Months with no budget entered yet (not reached in the planning cycle) are
   // dropped from the table/stats entirely, rather than printed as a row of dashes.
@@ -116,15 +118,29 @@ export default function ReportTab({ year, onYearChange }: {
     const aoa: (string | number)[][] = [];
     aoa.push([`ประมาณการ OT และจ่ายจริง ปี ${year}`]);
     aoa.push([]);
-    const headerRow1: (string | number)[] = ["เดือน"];
-    const headerRow2: (string | number)[] = [""];
-    for (const g of groups) {
-      headerRow1.push(g.group_name, ...Array(g.categories.length - 1).fill(""));
-      headerRow2.push(...g.categories.map(c => c.name));
-    }
-    headerRow1.push("Total", "หมายเหตุ");
-    headerRow2.push("", "");
-    aoa.push(headerRow1, headerRow2);
+    // หัวตารางหลายชั้น: วางลงตาราง 2 มิติ แล้ว merge ช่องตาม colSpan/rowSpan
+    const nCols = groups.reduce((n, g) => n + g.categories.length, 0) + 3;
+    const top = aoa.length, depth = headerRows.length;
+    const grid: (string | number)[][] = Array.from({ length: depth }, () => Array(nCols).fill(""));
+    const merges: XLSX.Range[] = [];
+    const taken = Array.from({ length: depth }, () => Array(nCols).fill(false));
+    const place = (r: number, c: number, label: string, cs: number, rs: number) => {
+      grid[r][c] = label;
+      for (let y = r; y < r + rs; y++) for (let x = c; x < c + cs; x++) taken[y][x] = true;
+      if (cs > 1 || rs > 1) merges.push({ s: { r: top + r, c }, e: { r: top + r + rs - 1, c: c + cs - 1 } });
+    };
+    place(0, 0, "เดือน", 1, depth);
+    headerRows.forEach((row, r) => {
+      let c = 1;
+      for (const cell of row) {
+        while (taken[r][c]) c++;
+        place(r, c, cell.label, cell.colSpan, cell.rowSpan);
+        c += cell.colSpan;
+      }
+    });
+    place(0, nCols - 2, "Total", 1, depth);
+    place(0, nCols - 1, "หมายเหตุ", 1, depth);
+    aoa.push(...grid);
 
     for (const m of months) {
       const t = monthTotal(entries, m);
@@ -142,6 +158,7 @@ export default function ReportTab({ year, onYearChange }: {
     }
 
     const ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws["!merges"] = merges;
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, year);
 
@@ -241,7 +258,9 @@ export default function ReportTab({ year, onYearChange }: {
           #ot-report h2 { font-size: 12pt; line-height: 34px !important; }
           .ot-title-row { margin: 0 0 6px !important; min-height: 34px !important; }
           .ot-logo { height: 34px !important; }
-          .ot-table thead tr:nth-child(2) th { font-size: 5.6pt; letter-spacing: -0.15px; }
+          .ot-table thead tr:not(:first-child) th { font-size: 5.6pt; letter-spacing: -0.15px; }
+          .ot-table.ot-wide { font-size: 5.4pt; }
+          .ot-table.ot-wide thead th { font-size: 5pt !important; }
           .ot-report-card { border: none !important; box-shadow: none !important; padding: 0 !important; border-radius: 0 !important; }
           .ot-stats-row { grid-template-columns: repeat(4, 1fr) !important; gap: 6px !important; margin-bottom: 8px !important; }
           .ot-stats-row > div { padding: 3px 8px !important; border-radius: 4px !important; }
@@ -313,19 +332,16 @@ export default function ReportTab({ year, onYearChange }: {
 
         {/* Table */}
         <div className="ot-table-wrap">
-          <table className="ot-table">
+          <table className={categories.length > 20 ? "ot-table ot-wide" : "ot-table"}>
             <thead>
-              <tr>
-                <th className="ot-month-th" rowSpan={2} style={{ minWidth: 110 }}>เดือน</th>
-                {groups.map(g => (
-                  <th key={g.group_name} colSpan={g.categories.length}>{g.group_name}</th>
-                ))}
-                <th rowSpan={2}>Total</th>
-                <th rowSpan={2}>หมายเหตุ</th>
-              </tr>
-              <tr>
-                {groups.flatMap(g => g.categories).map(c => <th key={c.id}>{c.name}</th>)}
-              </tr>
+              {headerRows.map((row, r) => (
+                <tr key={r}>
+                  {r === 0 && <th className="ot-month-th" rowSpan={headerRows.length} style={{ minWidth: 110 }}>เดือน</th>}
+                  {row.map(cell => <th key={cell.key} colSpan={cell.colSpan} rowSpan={cell.rowSpan}>{cell.label}</th>)}
+                  {r === 0 && <th rowSpan={headerRows.length}>Total</th>}
+                  {r === 0 && <th rowSpan={headerRows.length}>หมายเหตุ</th>}
+                </tr>
+              ))}
             </thead>
             <tbody>
               {months.map(m => {

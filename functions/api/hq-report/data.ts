@@ -64,7 +64,7 @@ export const onRequestGet: PagesFunction<Env> = async (ctx) => {
       // Actual OT/shift pay keyed in เมนู ประมาณการ OT และจ่ายจริง (year_month is พ.ศ., e.g. 2569-10).
       // Used for a month whose OT payroll (the next month's) has not been uploaded yet.
       optional(`
-        SELECT m.year_month, c.name AS category, m.actual_amount AS amount
+        SELECT m.year_month, c.name AS category, c.header_path, m.actual_amount AS amount
         FROM ot_monthly m JOIN ot_categories c ON c.id = m.category_id
         WHERE m.actual_amount > 0
       `),

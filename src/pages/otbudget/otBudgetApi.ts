@@ -6,6 +6,8 @@ export interface OtCategory {
   id: number; group_name: string; name: string; sort_order: number; is_active: number;
   unit_split?: number;   // 1 = แยกยอดตามหน่วยงาน IPD/OPD/ER/CHECK UP (RN, Na ฝ่ายการพยาบาล)
   end_year?: number | null;   // ปีงบสุดท้ายที่ใช้หมวดนี้ (พ.ศ.), null = ไม่มีกำหนด
+  start_year?: number | null; // ปีงบแรกที่ใช้, null = ทุกปี
+  header_path?: string | null; // หัวตารางหลายชั้น คั่นด้วย | เช่น "ฝ่ายบริการ|พยาบาลส่วนใน|IPD"; null = group_name ชั้นเดียว
 }
 
 // หน่วยงานของฝ่ายการพยาบาลที่ใช้แยกยอด OT
@@ -47,6 +49,41 @@ export interface OtApproverOption { name: string; title: string }
 export interface CategoryGroup {
   group_name: string;
   categories: OtCategory[];
+}
+
+/** หัวตารางของหมวด (ไม่รวมชื่อหมวด): header_path แยกชั้น หรือ group_name ชั้นเดียว */
+export function headerPath(c: OtCategory): string[] {
+  return c.header_path ? c.header_path.split("|") : [c.group_name];
+}
+
+export interface HeaderCell { key: string; label: string; colSpan: number; rowSpan: number }
+
+/**
+ * หัวตารางหลายชั้นจาก header_path: ช่องที่หัวชั้นบนเหมือนกันและอยู่ติดกันจะรวมกัน (colSpan)
+ * ชื่อหมวดอยู่ใต้หัวชั้นสุดท้ายของมันและยืดลงถึงแถวล่างสุด (rowSpan) เช่น LAB > เทคนิคการแพทย์
+ */
+export function buildHeaderRows(categories: OtCategory[]): HeaderCell[][] {
+  const cats = [...categories].sort((a, b) => a.sort_order - b.sort_order);
+  const paths = cats.map(headerPath);
+  const depth = Math.max(1, ...paths.map(p => p.length)) + 1;
+  const rows: HeaderCell[][] = Array.from({ length: depth }, () => []);
+  for (let level = 0; level < depth; level++) {
+    let i = 0;
+    while (i < cats.length) {
+      const p = paths[i];
+      if (level > p.length) { i++; continue; }            // อยู่ใต้ชื่อหมวดที่ยืดลงมาแล้ว
+      if (level === p.length) {                           // ชื่อหมวด
+        rows[level].push({ key: `c${cats[i].id}`, label: cats[i].name, colSpan: 1, rowSpan: depth - level });
+        i++; continue;
+      }
+      const prefix = p.slice(0, level + 1).join("|");
+      let j = i + 1;
+      while (j < cats.length && paths[j].length > level && paths[j].slice(0, level + 1).join("|") === prefix) j++;
+      rows[level].push({ key: `h${level}-${i}`, label: p[level], colSpan: j - i, rowSpan: 1 });
+      i = j;
+    }
+  }
+  return rows;
 }
 
 export function groupCategories(categories: OtCategory[]): CategoryGroup[] {
