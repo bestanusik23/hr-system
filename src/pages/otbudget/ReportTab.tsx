@@ -35,7 +35,7 @@ export default function ReportTab({ year, onYearChange }: {
   function load() {
     setLoading(true);
     Promise.all([
-      fetch("/api/ot-budget/categories").then(r => r.json()),
+      fetch(`/api/ot-budget/categories?year=${year}`).then(r => r.json()),
       fetch(`/api/ot-budget/monthly?year=${year}`).then(r => r.json()),
       fetch(`/api/ot-budget/factors?year=${year}`).then(r => r.json()),
       fetch(`/api/ot-budget/signoff?year=${year}`).then(r => r.json()),
@@ -75,7 +75,9 @@ export default function ReportTab({ year, onYearChange }: {
 
   // ฝ่ายการพยาบาลแยกหน่วยงาน: แสดงเฉพาะเดือนที่กรอกยอดแยกไว้
   const splitCats = useMemo(() => categories.filter(c => c.unit_split), [categories]);
-  const unitMonths = useMemo(() => allMonths.filter(m => unitEntries.some(u => u.year_month === m)), [allMonths, unitEntries]);
+  // เดือนเดียวกับตารางหลัก (เดือนที่ตั้งงบแล้ว) + เดือนที่มียอดแยกหน่วยงาน
+  const unitMonths = useMemo(() => allMonths.filter(m => months.includes(m) || unitEntries.some(u => u.year_month === m)),
+    [allMonths, months, unitEntries]);
   const unitCell = (m: string, catId: number, unit: string) =>
     unitEntries.find(u => u.year_month === m && u.category_id === catId && u.unit === unit);
   const unitMonthTotal = (m: string) => unitEntries.filter(u => u.year_month === m)
@@ -157,12 +159,67 @@ export default function ReportTab({ year, onYearChange }: {
     XLSX.writeFile(wb, `ประมาณการ_OT_ปี_${year}.xlsx`);
   }
 
+  // ตารางฝ่ายการพยาบาลแยกหน่วยงาน x ตำแหน่ง (RN, PN/NA)
+  const unitSection = (cls: string) => unitMonths.length > 0 && splitCats.length > 0 && (
+    <div className={`ot-unit-card ${cls}`} style={{ marginTop: 22, paddingTop: 16, borderTop: "2px solid #E6EBF5" }}>
+      <div style={{ fontWeight: 800, color: NAVY, fontSize: 15, marginBottom: 4 }}>
+        OT ฝ่ายการพยาบาล แยกหน่วยงานและตำแหน่ง — ปีงบ {year}
+      </div>
+      <div style={{ fontSize: 12, color: "#6B7A99", marginBottom: 12 }}>
+        ยอดรวมเท่ากับหมวด {splitCats.map(c => c.name).join(" + ")} ในตารางหลัก · เดือนที่ยังไม่ได้กรอกยอดแยกหน่วยงานแสดงเป็น -
+      </div>
+      <div className="ot-table-wrap">
+        <table className="ot-table" style={{ minWidth: 760 }}>
+          <thead>
+            <tr>
+              <th className="ot-month-th" rowSpan={2} style={{ minWidth: 110 }}>เดือน</th>
+              {OT_UNITS.map(u => <th key={u.key} colSpan={splitCats.length}>{u.label}</th>)}
+              <th rowSpan={2}>รวม</th>
+            </tr>
+            <tr>
+              {OT_UNITS.flatMap(u => splitCats.map(c => <th key={`${u.key}-${c.id}`}>{positionLabel(c)}</th>))}
+            </tr>
+          </thead>
+          <tbody>
+            {unitMonths.map(m => {
+              const t = unitMonthTotal(m);
+              return (
+                <Fragment key={m}>
+                  <tr>
+                    <td className="ot-month-cell" rowSpan={2}>{formatYearMonthShort(m)}</td>
+                    {OT_UNITS.flatMap(u => splitCats.map(c => (
+                      <td key={`${u.key}-${c.id}`} style={{ background: BUDGET_BG }}>{fmtNum(unitCell(m, c.id, u.key)?.budget_amount ?? 0)}</td>
+                    )))}
+                    <td style={{ background: BUDGET_BG, fontWeight: 700 }}>{fmtNum(t.budget)}</td>
+                  </tr>
+                  <tr>
+                    {OT_UNITS.flatMap(u => splitCats.map(c => {
+                      const e = unitCell(m, c.id, u.key);
+                      const over = (e?.actual_amount ?? 0) > (e?.budget_amount ?? 0) && (e?.actual_amount ?? 0) > 0;
+                      return (
+                        <td key={`${u.key}-${c.id}`} style={over ? { background: "#fee2e2", color: "#dc2626", fontWeight: 700 } : undefined}>
+                          {fmtNum(e?.actual_amount ?? 0)}
+                        </td>
+                      );
+                    }))}
+                    <td style={{ fontWeight: 700, color: t.actual > t.budget && t.actual > 0 ? "#dc2626" : undefined }}>{fmtNum(t.actual)}</td>
+                  </tr>
+                </Fragment>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+
   if (loading) return <div style={{ padding: 40, textAlign: "center", color: "#94a3b8" }}>กำลังโหลด…</div>;
 
   return (
     <div id="ot-report" style={{ fontFamily: "'Sarabun', sans-serif" }}>
       <style>{`
         .ot-credit { display: none; }
+        .ot-print-only { display: none; }
         .ot-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
         .ot-table { border-collapse: collapse; font-size: 12px; min-width: 1100px; }
         .ot-table th, .ot-table td { border: 1px solid #C9D3E8; padding: 4px 7px; text-align: center; white-space: nowrap; }
@@ -205,7 +262,8 @@ export default function ReportTab({ year, onYearChange }: {
             text-align: right; font-size: 6pt; color: #64748b; }
           .ot-signoff-row { margin-top: 14px !important; gap: 10px !important; }
           .ot-signoff-row * { font-size: 7pt !important; }
-          .ot-unit-card { break-before: page; border: none !important; box-shadow: none !important; padding: 0 !important; }
+          .ot-print-only { display: block; }
+          .ot-unit-card { break-before: page; border-top: none !important; margin-top: 0 !important; }
           .ot-unit-card .ot-table { width: 100%; font-size: 7pt; }
         }
       `}</style>
@@ -317,6 +375,9 @@ export default function ReportTab({ year, onYearChange }: {
           <div><span style={{ color: "#dc2626", fontWeight: 700, marginRight: 4 }}>■</span>มากกว่างบ</div>
           <div><span style={{ color: "#16a34a", fontWeight: 700, marginRight: 4 }}>■</span>น้อยกว่างบ</div>
         </div>
+
+        {/* ฝ่ายการพยาบาล แยกหน่วยงาน x ตำแหน่ง: บนจออยู่ใต้ตารางหลัก ตอนพิมพ์ย้ายไปหน้า 2 (หลังลายเซ็น) */}
+        {unitSection("print-hide")}
       </div>
 
       {/* Factors */}
@@ -406,60 +467,7 @@ export default function ReportTab({ year, onYearChange }: {
         })}
       </div>
 
-      {/* ฝ่ายการพยาบาล แยกหน่วยงาน x ตำแหน่ง (พิมพ์เป็นหน้า 2) */}
-      {unitMonths.length > 0 && splitCats.length > 0 && (
-        <div className="ot-report-card ot-unit-card" style={{ background: "#fff", border: "1px solid #E6EBF5", borderRadius: 14,
-          padding: "18px 20px", marginTop: 20 }}>
-          <div style={{ fontWeight: 800, color: NAVY, fontSize: 15, marginBottom: 4 }}>
-            OT ฝ่ายการพยาบาล แยกหน่วยงานและตำแหน่ง — ปีงบ {year}
-          </div>
-          <div style={{ fontSize: 12, color: "#6B7A99", marginBottom: 12 }}>
-            แสดงเฉพาะเดือนที่กรอกยอดแยกหน่วยงานไว้ · ยอดรวมเท่ากับหมวด {splitCats.map(c => c.name).join(" + ")} ในตารางหลัก
-          </div>
-          <div className="ot-table-wrap">
-            <table className="ot-table" style={{ minWidth: 760 }}>
-              <thead>
-                <tr>
-                  <th className="ot-month-th" rowSpan={2} style={{ minWidth: 110 }}>เดือน</th>
-                  {OT_UNITS.map(u => <th key={u.key} colSpan={splitCats.length}>{u.label}</th>)}
-                  <th rowSpan={2}>รวม</th>
-                </tr>
-                <tr>
-                  {OT_UNITS.flatMap(u => splitCats.map(c => <th key={`${u.key}-${c.id}`}>{positionLabel(c)}</th>))}
-                </tr>
-              </thead>
-              <tbody>
-                {unitMonths.map(m => {
-                  const t = unitMonthTotal(m);
-                  return (
-                    <Fragment key={m}>
-                      <tr>
-                        <td className="ot-month-cell" rowSpan={2}>{formatYearMonthShort(m)}</td>
-                        {OT_UNITS.flatMap(u => splitCats.map(c => (
-                          <td key={`${u.key}-${c.id}`} style={{ background: BUDGET_BG }}>{fmtNum(unitCell(m, c.id, u.key)?.budget_amount ?? 0)}</td>
-                        )))}
-                        <td style={{ background: BUDGET_BG, fontWeight: 700 }}>{fmtNum(t.budget)}</td>
-                      </tr>
-                      <tr>
-                        {OT_UNITS.flatMap(u => splitCats.map(c => {
-                          const e = unitCell(m, c.id, u.key);
-                          const over = (e?.actual_amount ?? 0) > (e?.budget_amount ?? 0) && (e?.actual_amount ?? 0) > 0;
-                          return (
-                            <td key={`${u.key}-${c.id}`} style={over ? { background: "#fee2e2", color: "#dc2626", fontWeight: 700 } : undefined}>
-                              {fmtNum(e?.actual_amount ?? 0)}
-                            </td>
-                          );
-                        }))}
-                        <td style={{ fontWeight: 700, color: t.actual > t.budget && t.actual > 0 ? "#dc2626" : undefined }}>{fmtNum(t.actual)}</td>
-                      </tr>
-                    </Fragment>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
+      {unitSection("ot-print-only")}
 
       {/* Print-only credit: which system produced this document, and when */}
       <div className="ot-credit">

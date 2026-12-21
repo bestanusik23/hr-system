@@ -5,6 +5,7 @@
 export interface OtCategory {
   id: number; group_name: string; name: string; sort_order: number; is_active: number;
   unit_split?: number;   // 1 = แยกยอดตามหน่วยงาน IPD/OPD/ER/CHECK UP (RN, Na ฝ่ายการพยาบาล)
+  end_year?: number | null;   // ปีงบสุดท้ายที่ใช้หมวดนี้ (พ.ศ.), null = ไม่มีกำหนด
 }
 
 // หน่วยงานของฝ่ายการพยาบาลที่ใช้แยกยอด OT

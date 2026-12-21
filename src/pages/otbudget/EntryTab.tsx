@@ -33,7 +33,7 @@ export default function EntryTab({ year, onYearChange }: { year: string; onYearC
   function load() {
     setLoading(true);
     Promise.all([
-      fetch("/api/ot-budget/categories").then(r => r.json()),
+      fetch(`/api/ot-budget/categories?year=${year}`).then(r => r.json()),
       fetch(`/api/ot-budget/monthly?year=${year}`).then(r => r.json()),
       fetch(`/api/ot-budget/factors?year=${year}`).then(r => r.json()),
     ]).then(([c, m, f]: [

@@ -8,7 +8,7 @@ import { canAccessOtBudget } from "../../lib/otBudgetAccess";
 // DELETE /api/ot-budget/categories?id=1  → ปิดใช้งานหมวด (soft delete — ไม่ลบข้อมูลย้อนหลัง)
 
 interface CategoryRow {
-  id: number; group_name: string; name: string; sort_order: number; is_active: number; unit_split: number;
+  id: number; group_name: string; name: string; sort_order: number; is_active: number; unit_split: number; end_year: number | null;
 }
 
 const canManage = (role: string) => ["hr", "admin", "deputyHR"].includes(role);
@@ -18,9 +18,12 @@ export const onRequestGet: PagesFunction<Env> = async (ctx) => {
   if (!user) return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
   if (!canAccessOtBudget(user.role)) return Response.json({ ok: false, error: "Forbidden" }, { status: 403 });
 
-  const rows = await ctx.env.HR_DB.prepare(
-    "SELECT id, group_name, name, sort_order, is_active, unit_split FROM ot_categories WHERE is_active = 1 ORDER BY sort_order"
-  ).all<CategoryRow>();
+  // ?year=2570 → ตัดหมวดที่ยกเลิกไปก่อนปีนั้นออก (end_year < year); ไม่ส่ง year = ทุกหมวดที่เปิดใช้ (หน้าตั้งค่า)
+  const year = Number(new URL(ctx.request.url).searchParams.get("year"));
+  const cols = "SELECT id, group_name, name, sort_order, is_active, unit_split, end_year FROM ot_categories WHERE is_active = 1";
+  const rows = Number.isInteger(year) && year > 0
+    ? await ctx.env.HR_DB.prepare(`${cols} AND (end_year IS NULL OR end_year >= ?) ORDER BY sort_order`).bind(year).all<CategoryRow>()
+    : await ctx.env.HR_DB.prepare(`${cols} ORDER BY sort_order`).all<CategoryRow>();
   return Response.json({ ok: true, categories: rows.results ?? [] });
 };
 
@@ -55,6 +58,7 @@ export const onRequestPatch: PagesFunction<Env> = async (ctx) => {
 
   const body = await ctx.request.json().catch(() => ({})) as {
     id?: number; group_name?: string; name?: string; sort_order?: number; is_active?: number;
+    end_year?: number | null;   // null = ใช้ต่อไม่มีกำหนด
   };
   const id = Number(body.id);
   if (!Number.isFinite(id)) return Response.json({ ok: false, error: "ระบุ id" }, { status: 400 });
@@ -66,6 +70,9 @@ export const onRequestPatch: PagesFunction<Env> = async (ctx) => {
   const name = typeof body.name === "string" ? body.name.trim() : undefined;
   const sortOrder = Number.isFinite(body.sort_order) ? Number(body.sort_order) : undefined;
   const isActive = body.is_active === 0 || body.is_active === 1 ? body.is_active : undefined;
+  if (body.end_year !== undefined && body.end_year !== null
+      && !(Number.isInteger(body.end_year) && body.end_year >= 2500 && body.end_year <= 2700))
+    return Response.json({ ok: false, error: "ปีสุดท้ายต้องเป็นปี พ.ศ." }, { status: 400 });
 
   await ctx.env.HR_DB.prepare(`
     UPDATE ot_categories SET
@@ -75,6 +82,8 @@ export const onRequestPatch: PagesFunction<Env> = async (ctx) => {
       is_active  = COALESCE(?, is_active)
     WHERE id = ?
   `).bind(groupName ?? null, name ?? null, sortOrder ?? null, isActive ?? null, id).run();
+  if (body.end_year !== undefined)
+    await ctx.env.HR_DB.prepare("UPDATE ot_categories SET end_year = ? WHERE id = ?").bind(body.end_year, id).run();
 
   return Response.json({ ok: true });
 };
