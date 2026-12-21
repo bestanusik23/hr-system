@@ -17,11 +17,15 @@ export const onRequestGet: PagesFunction<Env> = async (ctx) => {
   if (!["hr", "admin", "deputy", "deputyHR", "head"].includes(user.role))
     return Response.json({ ok: false, error: "Forbidden" }, { status: 403 });
 
-  const rows = await ctx.env.HR_DB.prepare(
-    `SELECT row_idx, appointment_date, note, has_filled_application,
-            interview_result, result_reason, result_note, referred_by, referred_at
-       FROM recruit_appointments`
-  ).all<ApptRow>();
+  // หัวหน้าแผนกเห็นเฉพาะแถวที่ HR ส่งต่อให้แผนกตัวเอง (เหมือน /api/recruit/applications)
+  const cols = `row_idx, appointment_date, note, has_filled_application,
+            interview_result, result_reason, result_note, referred_by, referred_at`;
+  const rows = user.role === "head"
+    ? await ctx.env.HR_DB.prepare(
+        `SELECT ${cols} FROM recruit_appointments
+          WHERE row_idx IN (SELECT row_idx FROM recruit_departments WHERE department_id = ?)`
+      ).bind(user.scope_department_id ?? -1).all<ApptRow>()
+    : await ctx.env.HR_DB.prepare(`SELECT ${cols} FROM recruit_appointments`).all<ApptRow>();
 
   return Response.json({ ok: true, appointments: rows.results ?? [] });
 };
@@ -42,6 +46,11 @@ export const onRequestPost: PagesFunction<Env> = async (ctx) => {
   if (body.action === "refer") {
     if (!["head", "deputy", "hr", "deputyHR", "admin"].includes(user.role))
       return Response.json({ ok: false, error: "Forbidden" }, { status: 403 });
+    if (user.role === "head") {
+      const ok = await ctx.env.HR_DB.prepare("SELECT 1 FROM recruit_departments WHERE row_idx = ? AND department_id = ?")
+        .bind(body.row_idx, user.scope_department_id ?? -1).first();
+      if (!ok) return Response.json({ ok: false, error: "ผู้สมัครรายนี้ไม่ได้ถูกส่งให้แผนกของคุณ" }, { status: 403 });
+    }
     try {
       await ctx.env.HR_DB.prepare(`
         INSERT INTO recruit_appointments (row_idx, referred_by, referred_at, updated_by, updated_at)

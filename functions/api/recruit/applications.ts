@@ -56,14 +56,38 @@ export const onRequestGet: PagesFunction<Env> = async (ctx) => {
     if (rows.length <= 1) return Response.json({ ok: true, applications: [], headers: rows[0] ?? [] });
 
     const headers = rows[0];
-    const applications = rows.slice(1).map((row, i) => {
+    let applications = rows.slice(1).map((row, i) => {
       const obj: Record<string, string> = { _row: String(i + 2) };
       headers.forEach((h, j) => { obj[h] = row[j] ?? ""; });
       return obj;
     });
 
-    // head, deputy, deputyHR — can see ALL applicants (no filtering)
-    return Response.json({ ok: true, applications, headers });
+    // ช่องตำแหน่งที่สมัครเป็นข้อความที่ผู้สมัครพิมพ์เอง จับคู่แผนกอัตโนมัติไม่ได้
+    // หัวหน้าแผนกจึงเห็นเฉพาะผู้สมัครที่ HR ส่งต่อให้แผนกตัวเอง (recruit_departments)
+    // deputy / deputyHR / HR / admin เห็นทั้งหมด
+    const db = ctx.env.HR_DB;
+    if (user.role === "head") {
+      const assigned = user.scope_department_id
+        ? (await db.prepare("SELECT row_idx FROM recruit_departments WHERE department_id = ?")
+            .bind(user.scope_department_id).all<{ row_idx: number }>()).results ?? []
+        : [];
+      const rowSet = new Set(assigned.map(r => String(r.row_idx)));
+      applications = applications.filter(a => rowSet.has(a._row));
+      return Response.json({ ok: true, applications, headers });
+    }
+
+    if (!["hr", "deputyHR", "admin"].includes(user.role)) return Response.json({ ok: true, applications, headers });
+
+    // HR: แผนกที่ส่งต่อแล้วของแต่ละแถว + รายชื่อแผนกให้เลือก
+    const [asg, depts] = await Promise.all([
+      db.prepare("SELECT row_idx, department_id FROM recruit_departments").all<{ row_idx: number; department_id: number }>(),
+      db.prepare(`SELECT d.id, d.name, dv.name AS division_name FROM departments d
+                    LEFT JOIN divisions dv ON dv.id = d.division_id ORDER BY dv.name, d.name`)
+        .all<{ id: number; name: string; division_name: string | null }>(),
+    ]);
+    const assignments: Record<string, number[]> = {};
+    for (const r of asg.results ?? []) (assignments[String(r.row_idx)] ??= []).push(r.department_id);
+    return Response.json({ ok: true, applications, headers, assignments, departments: depts.results ?? [] });
   } catch (e) {
     return Response.json({ ok: false, error: "ไม่สามารถดึงข้อมูลจาก Google Sheets ได้: " + String(e) }, { status: 500 });
   }

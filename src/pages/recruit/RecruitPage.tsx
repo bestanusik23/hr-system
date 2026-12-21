@@ -139,6 +139,8 @@ const NOTICE_KEYS = [
   "คัดเลือกเข้าทำงาน", "ท่านต้องใช้ระยะเวลา",
 ];
 
+interface DeptOption { id: number; name: string; division_name: string | null }
+
 function findColKey(dataCols: string[], keys: readonly string[]): string | undefined {
   for (const kw of keys) {
     const match = dataCols.find(h => h.toLowerCase().includes(kw.toLowerCase()));
@@ -164,6 +166,10 @@ export default function RecruitPage() {
   const [queueSubFilter, setQueueSubFilter] = useState<"all" | "filled" | "not_filled">("all");
   const [statusDraft, setStatusDraft]   = useState<StatusDraft | null>(null);
   const [referring, setReferring]       = useState(false);
+  // HR ส่งต่อผู้สมัครให้แผนก — หัวหน้าแผนกเห็นเฉพาะผู้สมัครที่ส่งให้แผนกตัวเอง
+  const [assignments, setAssignments]   = useState<Record<string, number[]>>({});
+  const [departments, setDepartments]   = useState<DeptOption[]>([]);
+  const [savingDept, setSavingDept]     = useState(false);
 
   const isHR        = user && ["hr", "deputyHR", "admin"].includes(user.role);
   const isHead      = user?.role === "head";
@@ -181,10 +187,13 @@ export default function RecruitPage() {
     setLoading(true); setError("");
     try {
       const r = await fetch("/api/recruit/applications");
-      const d = await r.json() as { ok: boolean; applications: Application[]; headers: string[]; error?: string };
+      const d = await r.json() as { ok: boolean; applications: Application[]; headers: string[]; error?: string;
+        assignments?: Record<string, number[]>; departments?: DeptOption[] };
       if (!d.ok) { setError(d.error ?? "ไม่สามารถโหลดข้อมูลได้"); return; }
       setHeaders(d.headers ?? []);
       setApplications(d.applications ?? []);
+      setAssignments(d.assignments ?? {});
+      setDepartments(d.departments ?? []);
     } catch {
       setError("ไม่สามารถเชื่อมต่อได้ กรุณาลองใหม่");
     } finally {
@@ -256,6 +265,25 @@ export default function RecruitPage() {
       setReferring(false);
     }
   }
+
+  async function saveDepartments(app: Application, ids: number[]) {
+    setSavingDept(true);
+    try {
+      const r = await fetch("/api/recruit/departments", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ row_idx: Number(app._row), department_ids: ids,
+          applicant_name: nameCol?.key ? app[nameCol.key] ?? "" : "" }),
+      });
+      const d = await r.json().catch(() => ({})) as { ok?: boolean; error?: string; department_ids?: number[] };
+      if (!r.ok || !d.ok) { alert(d.error ?? "บันทึกไม่สำเร็จ"); return; }
+      setAssignments(prev => ({ ...prev, [app._row]: d.department_ids ?? ids }));
+    } catch {
+      alert("ไม่สามารถเชื่อมต่อได้ กรุณาลองใหม่");
+    } finally {
+      setSavingDept(false);
+    }
+  }
+  const deptName = (id: number) => departments.find(d => d.id === id)?.name ?? `แผนก #${id}`;
 
   useEffect(() => { load(); loadAppointments(); }, []);
 
@@ -566,7 +594,7 @@ export default function RecruitPage() {
         </div>
       ) : filtered.length === 0 ? (
         <div style={{ textAlign: "center", padding: 60, color: "#94a3b8", background: "#fff", borderRadius: 14 }}>
-          {user?.role === "head" ? "ยังไม่มีผู้มาสมัครงานในแผนกของคุณ" : "ไม่มีข้อมูล"}
+          {user?.role === "head" ? "ยังไม่มีผู้สมัครที่ HR ส่งต่อให้แผนกของคุณ" : "ไม่มีข้อมูล"}
         </div>
       ) : isInterviewQueueView ? (
 
@@ -750,6 +778,13 @@ export default function RecruitPage() {
                           <StatusBadge val={curStatus} />
                         )}
                         <StatusDetail app={app} />
+                        {canUpdate && (
+                          <div style={{ fontSize: 11, marginTop: 4, color: assignments[app._row]?.length ? "#0f766e" : "#94a3b8" }}>
+                            {assignments[app._row]?.length
+                              ? `ส่งแผนก: ${assignments[app._row].map(deptName).join(", ")}`
+                              : "ยังไม่ส่งให้แผนก"}
+                          </div>
+                        )}
                       </td>
                       <td style={{ ...TD, textAlign: "center" }}>
                         <button onClick={() => setDetail(app)}
@@ -919,6 +954,51 @@ export default function RecruitPage() {
                       ส่งให้ HR ติดต่อผู้สมัคร
                     </button>
                   )}
+                </div>
+              )}
+
+              {/* ── HR: ส่งต่อให้แผนก (หัวหน้าแผนกเห็นเฉพาะผู้สมัครที่ส่งให้แผนกตัวเอง) ── */}
+              {canUpdate && (
+                <div style={{ marginTop: 24, paddingTop: 20, borderTop: "2px solid #f1f5f9" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
+                    <div style={{ fontSize: 14, fontWeight: 700, color: "#334155" }}>ส่งต่อให้แผนก</div>
+                    <span style={{ fontSize: 11, background: "#fef9c3", color: "#b45309", borderRadius: 8, padding: "2px 10px", fontWeight: 600 }}>HR</span>
+                  </div>
+                  <div style={{ fontSize: 12, color: "#64748b", marginBottom: 10 }}>
+                    หัวหน้าแผนกจะเห็นผู้สมัครรายนี้เมื่อส่งให้แผนกของตน (เลือกได้หลายแผนก)
+                  </div>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
+                    {(assignments[detail._row] ?? []).length === 0 && (
+                      <span style={{ fontSize: 13, color: "#94a3b8" }}>ยังไม่ได้ส่งให้แผนกใด</span>
+                    )}
+                    {(assignments[detail._row] ?? []).map(id => (
+                      <span key={id} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "5px 6px 5px 12px",
+                        borderRadius: 20, background: "#f0fdfa", border: "1.5px solid #99f6e4", color: "#0f766e", fontSize: 13, fontWeight: 600 }}>
+                        {deptName(id)}
+                        <button disabled={savingDept} title="เอาออก"
+                          onClick={() => saveDepartments(detail, (assignments[detail._row] ?? []).filter(x => x !== id))}
+                          style={{ border: "none", background: "transparent", color: "#0f766e", cursor: "pointer",
+                            fontSize: 15, lineHeight: 1, padding: "0 4px", fontFamily: "inherit" }}>×</button>
+                      </span>
+                    ))}
+                  </div>
+                  <select value="" disabled={savingDept}
+                    onChange={e => {
+                      const id = Number(e.target.value);
+                      if (id) void saveDepartments(detail, [...(assignments[detail._row] ?? []), id]);
+                    }}
+                    style={{ padding: "8px 10px", borderRadius: 8, border: "1.5px solid #e2e8f0",
+                      fontFamily: "inherit", fontSize: 13, minWidth: 260, maxWidth: "100%" }}>
+                    <option value="">{savingDept ? "กำลังบันทึก..." : "+ เพิ่มแผนก..."}</option>
+                    {[...new Set(departments.map(d => d.division_name ?? "ไม่ระบุฝ่าย"))].map(div => (
+                      <optgroup key={div} label={div}>
+                        {departments.filter(d => (d.division_name ?? "ไม่ระบุฝ่าย") === div
+                          && !(assignments[detail._row] ?? []).includes(d.id)).map(d => (
+                          <option key={d.id} value={d.id}>{d.name}</option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
                 </div>
               )}
 
