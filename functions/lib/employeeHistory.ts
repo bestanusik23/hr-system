@@ -2,7 +2,7 @@ import type { Env } from "./types";
 import { getTokenFromCookie, getSessionUser, type SessionUser } from "./auth";
 
 // ประวัติพนักงานมีเรื่องตักเตือน/วินัย จึงเปิดเฉพาะ HR และผู้ดูแลระบบ (ใช้ role หลัก เหมือนเมนูหน้า Home)
-const ROLES = ["hr", "deputyHR", "admin"];
+const ROLES = ["hr", "admin"];
 
 export const fail = (error: string, status = 400) => Response.json({ ok: false, error }, { status });
 

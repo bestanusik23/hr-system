@@ -70,7 +70,7 @@ function EmployeePicker({ employees, value, onPick }: { employees: EmployeeOptio
 
 export default function EmployeeHistoryPage() {
   const { user } = useAuth();
-  const allowed = !!user && ["hr", "deputyHR", "admin"].includes(user.role);
+  const allowed = !!user && ["hr", "admin"].includes(user.role);
   const [tab, setTab] = useState<Tab>("sheet");
   const [employees, setEmployees] = useState<EmployeeOption[]>([]);
   const [empId, setEmpId] = useState<number | null>(null);

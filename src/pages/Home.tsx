@@ -228,7 +228,7 @@ const SYSTEMS: SystemCard[] = [
     key: "employee-history", no: "16", icon: <IcAward />,
     title: "ประวัติพนักงาน",
     desc: "สรุปประวัติรายบุคคล 1 หน้า: ชั่วโมงอบรม นาทีมาสายรายเดือน คณะกรรมการ การตักเตือน และแผนภูมิเรดาร์ พร้อมกรอกคะแนนประเมินประจำปี",
-    roles: ["hr","deputyHR","admin"],
+    roles: ["hr","admin"],
   },
 ];
 
