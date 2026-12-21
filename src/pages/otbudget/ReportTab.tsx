@@ -3,7 +3,7 @@ import * as XLSX from "xlsx";
 import { useAuth, hasRole } from "../../context/AuthContext";
 import {
   type OtCategory, type OtMonthlyEntry, type OtFactor, type OtSignoff, type OtApproverOption, type OtUnitEntry,
-  groupCategories, buildHeaderRows, formatYearMonthShort, formatYearMonthLong, monthsOfFiscalYear,
+  groupCategories, buildHeaderRows, headerPath, formatYearMonthShort, formatYearMonthLong, monthsOfFiscalYear,
   fmtNum, monthTotal, diffLabel, entryFor, OT_UNITS, positionLabel,
 } from "./otBudgetApi";
 
@@ -74,6 +74,25 @@ export default function ReportTab({ year, onYearChange }: {
     months.filter(m => { const t = monthTotal(entries, m); return t.actual > t.budget; }).length,
   [entries, months]);
   const pctUsed = yearTotals.budget > 0 ? (yearTotals.actual / yearTotals.budget) * 100 : 0;
+
+  // สัดส่วนค่าใช้จ่ายแต่ละฝ่าย (หัวตารางชั้นบนสุด) เทียบกับยอดรวมทั้งตาราง — เริ่มแสดงปีงบ 2570
+  const showDivisionShare = Number(year) >= 2570;
+  const divisionShare = useMemo(() => {
+    const rows: { division: string; budget: number; actual: number }[] = [];
+    for (const c of [...categories].sort((a, b) => a.sort_order - b.sort_order)) {
+      const division = headerPath(c)[0];
+      let row = rows.find(r => r.division === division);
+      if (!row) { row = { division, budget: 0, actual: 0 }; rows.push(row); }
+      for (const m of months) {
+        const e = entryFor(entries, m, c.id);
+        row.budget += e?.budget_amount ?? 0;
+        row.actual += e?.actual_amount ?? 0;
+      }
+    }
+    const total = rows.reduce((t, r) => ({ budget: t.budget + r.budget, actual: t.actual + r.actual }), { budget: 0, actual: 0 });
+    return { rows, total };
+  }, [categories, entries, months]);
+  const pct = (part: number, whole: number) => whole > 0 ? `${(part / whole * 100).toFixed(1)}%` : "-";
 
   // ฝ่ายการพยาบาลแยกหน่วยงาน: แสดงเฉพาะเดือนที่กรอกยอดแยกไว้
   const splitCats = useMemo(() => categories.filter(c => c.unit_split), [categories]);
@@ -173,6 +192,15 @@ export default function ReportTab({ year, onYearChange }: {
       }
       XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(u), "ฝ่ายการพยาบาล");
     }
+    if (showDivisionShare) {
+      const d: (string | number)[][] = [[`สัดส่วนค่าใช้จ่าย OT แยกตามฝ่าย ปี ${year}`], [],
+        ["ฝ่าย", "Budget", "% ของงบรวม", "Actual", "% ของค่าใช้จ่ายรวม", "% ใช้งบของฝ่าย"]];
+      for (const r of divisionShare.rows) d.push([r.division, r.budget, pct(r.budget, divisionShare.total.budget),
+        r.actual, pct(r.actual, divisionShare.total.actual), pct(r.actual, r.budget)]);
+      d.push(["รวม", divisionShare.total.budget, "100%", divisionShare.total.actual, "100%",
+        pct(divisionShare.total.actual, divisionShare.total.budget)]);
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(d), "สัดส่วนตามฝ่าย");
+    }
     XLSX.writeFile(wb, `ประมาณการ_OT_ปี_${year}.xlsx`);
   }
 
@@ -224,6 +252,56 @@ export default function ReportTab({ year, onYearChange }: {
                 </Fragment>
               );
             })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+
+  const divisionSection = (cls: string) => showDivisionShare && divisionShare.rows.length > 0 && (
+    <div className={`ot-division-share ${cls}`} style={{ marginTop: 22, paddingTop: 16, borderTop: "2px solid #E6EBF5" }}>
+      <div style={{ fontWeight: 800, color: NAVY, fontSize: 15, marginBottom: 4 }}>สัดส่วนค่าใช้จ่าย OT แยกตามฝ่าย — ปีงบ {year}</div>
+      <div style={{ fontSize: 12, color: "#6B7A99", marginBottom: 12 }}>
+        % ของค่าใช้จ่ายรวม = จ่ายจริงของฝ่าย ÷ จ่ายจริงรวมทุกฝ่าย (เดือนที่ตั้งงบแล้ว)
+      </div>
+      <div className="ot-table-wrap">
+        <table className="ot-table" style={{ minWidth: 640 }}>
+          <thead>
+            <tr>
+              <th style={{ textAlign: "left" }}>ฝ่าย</th>
+              <th>Budget</th><th>% ของงบรวม</th>
+              <th>Actual</th><th>% ของค่าใช้จ่ายรวม</th><th>% ใช้งบของฝ่าย</th>
+            </tr>
+          </thead>
+          <tbody>
+            {divisionShare.rows.map(r => {
+              const share = divisionShare.total.actual > 0 ? r.actual / divisionShare.total.actual * 100 : 0;
+              return (
+                <tr key={r.division}>
+                  <td style={{ textAlign: "left", fontWeight: 700, color: "#334155" }}>{r.division}</td>
+                  <td style={{ background: BUDGET_BG }}>{fmtNum(r.budget)}</td>
+                  <td style={{ background: BUDGET_BG }}>{pct(r.budget, divisionShare.total.budget)}</td>
+                  <td>{fmtNum(r.actual)}</td>
+                  <td style={{ minWidth: 150 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                      <div style={{ flex: 1, height: 8, background: "#EEF2FA", borderRadius: 4, overflow: "hidden" }}>
+                        <div style={{ width: `${share}%`, height: "100%", background: NAVY_2 }} />
+                      </div>
+                      <span style={{ fontWeight: 700, color: NAVY, minWidth: 44, textAlign: "right" }}>{pct(r.actual, divisionShare.total.actual)}</span>
+                    </div>
+                  </td>
+                  <td style={r.actual > r.budget && r.actual > 0 ? { color: "#dc2626", fontWeight: 700 } : undefined}>{pct(r.actual, r.budget)}</td>
+                </tr>
+              );
+            })}
+            <tr style={{ fontWeight: 800 }}>
+              <td style={{ textAlign: "left" }}>รวม</td>
+              <td style={{ background: BUDGET_BG }}>{fmtNum(divisionShare.total.budget)}</td>
+              <td style={{ background: BUDGET_BG }}>100%</td>
+              <td>{fmtNum(divisionShare.total.actual)}</td>
+              <td>{divisionShare.total.actual > 0 ? "100%" : "-"}</td>
+              <td>{pct(divisionShare.total.actual, divisionShare.total.budget)}</td>
+            </tr>
           </tbody>
         </table>
       </div>
@@ -282,6 +360,8 @@ export default function ReportTab({ year, onYearChange }: {
           .ot-signoff-row { margin-top: 14px !important; gap: 10px !important; }
           .ot-signoff-row * { font-size: 7pt !important; }
           .ot-print-only { display: block; }
+          .ot-division-share { break-before: page; border-top: none !important; margin-top: 0 !important; }
+          .ot-division-share .ot-table { width: auto; min-width: 0 !important; table-layout: auto; font-size: 8pt; }
           .ot-unit-card { break-before: page; border-top: none !important; margin-top: 0 !important; }
           .ot-unit-card .ot-table { width: 100%; font-size: 7pt; }
         }
@@ -394,6 +474,9 @@ export default function ReportTab({ year, onYearChange }: {
 
         {/* ฝ่ายการพยาบาล แยกหน่วยงาน x ตำแหน่ง: บนจออยู่ใต้ตารางหลัก ตอนพิมพ์ย้ายไปหน้า 2 (หลังลายเซ็น) */}
         {unitSection("print-hide")}
+
+        {/* สัดส่วนค่าใช้จ่ายแต่ละฝ่าย (ปีงบ 2570 เป็นต้นไป): บนจออยู่ใต้ตารางหลัก ตอนพิมพ์ขึ้นหน้าใหม่ท้ายเอกสาร */}
+        {divisionSection("print-hide")}
       </div>
 
       {/* Factors */}
@@ -483,6 +566,7 @@ export default function ReportTab({ year, onYearChange }: {
         })}
       </div>
 
+      {divisionSection("ot-print-only")}
       {unitSection("ot-print-only")}
 
       {/* Print-only credit: which system produced this document, and when */}
