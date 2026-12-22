@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { DutyOrder } from "./dutyCalc";
+import type { Allowance, DutyOrder } from "./dutyCalc";
 import { dashConfig, fillTemplate } from "./dashConfig";
 import { card } from "./styles";
 
-export default function DashboardTab({ orders, year, allowance }: { orders: DutyOrder[]; year: number; allowance: Map<number, number> }) {
+export default function DashboardTab({ orders, year, allowance }: { orders: DutyOrder[]; year: number; allowance: Map<number, Allowance> }) {
   const [tpl, setTpl] = useState("");
   const [err, setErr] = useState("");
   const [height, setHeight] = useState(900);

@@ -58,18 +58,25 @@ export function outByPlace(o: Pick<DutyOrder, "place_name" | "address">): boolea
 
 export const isOut = (o: DutyOrder): boolean => (o.out_district === null ? outByPlace(o) === true : o.out_district === 1);
 
-/** เบี้ยเลี้ยงรวมต่อคำสั่ง ทุกคนในรายชื่อได้คนละ 50 บาทต่อวัน คนที่ไปต่างอำเภอหลายงานในวันเดียวกันหารเท่ากันทุกงาน */
-export function allowances(orders: DutyOrder[]): Map<number, number> {
-  const out = orders.filter(o => !o.excluded && isOut(o));
-  const perDay = new Map<string, number>();
-  out.forEach(o => staffOf(o).forEach(p => { const k = o.event_date + p.key; perDay.set(k, (perDay.get(k) ?? 0) + 1); }));
-  // ปัดแบบสะสมเป็นสตางค์ ให้ส่วนแบ่งของแต่ละคนรวมกันได้ 50 บาทพอดี
-  const used = new Map<string, number>(), part = (i: number, n: number) => Math.round((ALLOWANCE * 100 * i) / n);
-  return new Map(out.map(o => [o.id, staffOf(o).reduce((s, p) => {
-    const k = o.event_date + p.key, i = used.get(k) ?? 0, n = perDay.get(k) ?? 1;
-    used.set(k, i + 1);
-    return s + part(i + 1, n) - part(i, n);
-  }, 0) / 100]));
+export interface Allowance { amount: number; sharedWith: string }
+
+/**
+ * เบี้ยเลี้ยงนับต่อคนต่อวัน ลงเต็มที่งานต่างอำเภองานแรกของวัน (orders ต้องเรียงตามวันที่และเลขที่)
+ * งานถัดไปของคนเดิมไม่บวกซ้ำ ถ้าทั้งทีมถูกนับไปแล้ว sharedWith คือเลขที่คำสั่งที่ลงยอดไว้
+ */
+export function allowances(orders: DutyOrder[]): Map<number, Allowance> {
+  const paidAt = new Map<string, string>(), result = new Map<number, Allowance>();
+  for (const o of orders) {
+    if (o.excluded || !isOut(o)) continue;
+    let amount = 0;
+    const shared = new Set<string>();
+    for (const p of staffOf(o)) {
+      const k = o.event_date + p.key, at = paidAt.get(k);
+      if (at === undefined) { paidAt.set(k, o.order_no || `#${o.id}`); amount += ALLOWANCE; } else shared.add(at);
+    }
+    result.set(o.id, { amount, sharedWith: amount ? "" : [...shared].map(n => n.split(/[-/]/)[0]).join(", ") });
+  }
+  return result;
 }
 
 /** อ่านรายงานเงินเดือนประจำเดือน (.xls) ทุกแผ่นงาน หาคอลัมน์จากหัวตาราง */
