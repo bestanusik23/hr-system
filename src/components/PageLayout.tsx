@@ -95,9 +95,9 @@ function NotifBell() {
   );
 }
 
-interface Props { title: string; accent?: string; children: ReactNode; }
+interface Props { title: string; accent?: string; children: ReactNode; maxWidth?: number; }
 
-export default function PageLayout({ title, accent = "#0038C6", children }: Props) {
+export default function PageLayout({ title, accent = "#0038C6", children, maxWidth = 1100 }: Props) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
 
@@ -150,7 +150,7 @@ export default function PageLayout({ title, accent = "#0038C6", children }: Prop
       </div>
 
       {/* Content */}
-      <div style={{ padding: "28px 32px", maxWidth: 1100, margin: "0 auto" }}>{children}</div>
+      <div style={{ padding: "28px 32px", maxWidth, margin: "0 auto" }}>{children}</div>
     </div>
   );
 }

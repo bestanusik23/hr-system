@@ -17,6 +17,7 @@ import WorkflowPage from "./pages/WorkflowPage";
 import ManpowerPage from "./pages/manpower/ManpowerPage";
 import BarManagementPage from "./pages/manpower/bar/BarManagementPage";
 import OrderOutPage from "./pages/order/OrderOutPage";
+import DutyCostPage from "./pages/dutyCost/DutyCostPage";
 import InternsPage from "./pages/interns/InternsPage";
 import InternCertVerifyPage from "./pages/interns/InternCertVerifyPage";
 import OtBudgetPage from "./pages/otbudget/OtBudgetPage";
@@ -65,6 +66,7 @@ export default function App() {
           <Route path="/employee-history" element={<RequireAuth><EmployeeHistoryPage /></RequireAuth>} />
           {/* ลิงก์เดิมของ Workforce Timeline — ส่งต่อไปเมนูใหม่ เพื่อไม่ให้ลิงก์ที่บันทึกไว้เสีย */}
           <Route path="/workforce-timeline" element={<Navigate to="/bar-management" replace />} />
+          <Route path="/duty-cost" element={<RequireAuth><DutyCostPage /></RequireAuth>} />
           <Route path="/order-out" element={<RequireAuth><OrderOutPage /></RequireAuth>} />
           <Route path="/interns" element={<RequireAuth><InternsPage /></RequireAuth>} />
           <Route path="*" element={<Navigate to="/" replace />} />
