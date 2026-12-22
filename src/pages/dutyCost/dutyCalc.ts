@@ -19,13 +19,13 @@ const round2 = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100;
 export const nameKey = (s: string) =>
   t(s).replace(/\s+/g, " ").replace(/^(นางสาว|นาง|นาย|น\.ส\.|ว่าที่ ?ร\.ต\.(หญิง)?)\s*/, "").replace(/ /g, "");
 
-export function staffOf(o: DutyOrder): { key: string; name: string; intern: boolean }[] {
+export function staffOf(o: DutyOrder): { key: string; name: string; position: string; intern: boolean }[] {
   let raw: { name?: string; position?: string }[] = [];
   try { raw = JSON.parse(o.staff_json); } catch { /* ไม่มีรายชื่อ */ }
-  const m = new Map<string, { key: string; name: string; intern: boolean }>();
+  const m = new Map<string, { key: string; name: string; position: string; intern: boolean }>();
   for (const s of Array.isArray(raw) ? raw : []) {
     const key = nameKey(s.name ?? "");
-    if (key) m.set(key, { key, name: t(s.name).replace(/\s+/g, " "), intern: /นักศึกษา/.test(s.position ?? "") });
+    if (key) m.set(key, { key, name: t(s.name).replace(/\s+/g, " "), position: t(s.position).replace(/\s+/g, " "), intern: /นักศึกษา/.test(s.position ?? "") });
   }
   return [...m.values()];
 }
