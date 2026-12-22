@@ -22,7 +22,7 @@ export default function DashboardTab({ orders, year, allowance }: { orders: Duty
   if (!orders.length) return <div style={card}>ยังไม่มีงานที่คำนวณค่าแรงแล้วในปี {year}</div>;
   if (!html) return <div style={card}>กำลังโหลด…</div>;
   return (
-    <iframe title={`Dashboard ค่าแรงออกหน่วย ${year}`} srcDoc={html}
+    <iframe title={`Dashboard Staff Cost ออกหน่วย ${year}`} srcDoc={html}
       style={{ width: "100%", height, border: "1px solid #e1e8f3", borderRadius: 12, background: "#f5f7fb", display: "block" }}
       onLoad={e => {
         const body = e.currentTarget.contentDocument?.body;

@@ -37,9 +37,9 @@ export default function DutyCostPage() {
 
   const unknown = active.filter(o => o.out_district === null && outByPlace(o) === null).map(o => o.order_no);
 
-  if (!allowed) return <PageLayout title="ค่าแรงออกหน่วย"><div style={card}>หน้านี้เปิดเฉพาะผู้ดูแลระบบ</div></PageLayout>;
+  if (!allowed) return <PageLayout title="Staff Cost ออกหน่วย"><div style={card}>หน้านี้เปิดเฉพาะผู้ดูแลระบบ</div></PageLayout>;
   return (
-    <PageLayout title="ค่าแรงออกหน่วย" maxWidth={1640}>
+    <PageLayout title="Staff Cost ออกหน่วย" maxWidth={1640}>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 14, alignItems: "center" }}>
         {TABS.map(([k, l]) => <button key={k} onClick={() => setTab(k)} style={btn(tab === k)}>{l}</button>)}
         {years.length > 1 && year !== null && (
