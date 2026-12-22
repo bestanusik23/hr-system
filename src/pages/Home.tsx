@@ -234,7 +234,7 @@ const SYSTEMS: SystemCard[] = [
     key: "duty-cost", no: "17", icon: <IcCoins />,
     title: "ค่าแรงออกหน่วย",
     desc: "Dashboard ค่าแรงของงานออกหน่วยแต่ละครั้ง เทียบกับจำนวนผู้รับบริการ ดึงรายชื่อจากคำสั่งออกหน่วยโดยไม่ต้องกรอกซ้ำ",
-    roles: ["hr","admin"],
+    roles: ["admin"],
   },
 ];
 

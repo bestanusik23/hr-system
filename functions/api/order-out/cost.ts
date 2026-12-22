@@ -1,8 +1,8 @@
 import type { Env } from "../../lib/types";
 import { getTokenFromCookie, getSessionUser, type SessionUser } from "../../lib/auth";
 
-// ค่าแรงออกหน่วย: เฉพาะ HR และผู้ดูแลระบบ เงินเดือนรายบุคคลไม่ถูกส่งมาที่เซิร์ฟเวอร์ รับเฉพาะยอดรวมต่อคำสั่ง
-const ROLES = ["hr", "admin"];
+// ค่าแรงออกหน่วย: เฉพาะผู้ดูแลระบบ เงินเดือนรายบุคคลไม่ถูกส่งมาที่เซิร์ฟเวอร์ รับเฉพาะยอดรวมต่อคำสั่ง
+const ROLES = ["admin"];
 const JOB_TYPES = ["", "ฉีดวัคซีน", "ตรวจสุขภาพ"];
 const SOURCES = ["", "ผู้มาตรวจจริง", "ตามแผน"];
 

@@ -12,7 +12,7 @@ const TABS: [Tab, string][] = [["dash", "Dashboard"], ["calc", "คำนวณ�
 
 export default function DutyCostPage() {
   const { user } = useAuth();
-  const allowed = !!user && ["hr", "admin"].includes(user.role);
+  const allowed = !!user && user.role === "admin";
   const [orders, setOrders] = useState<DutyOrder[] | null>(null);
   const [err, setErr] = useState("");
   const [tab, setTab] = useState<Tab>("dash");
@@ -34,7 +34,7 @@ export default function DutyCostPage() {
   const todo = active.filter(o => o.labor === null).length;
   const stale = active.filter(o => o.labor !== null && o.basis !== basisOf(o)).map(o => o.order_no);
 
-  if (!allowed) return <PageLayout title="ค่าแรงออกหน่วย"><div style={card}>หน้านี้เปิดเฉพาะ HR และผู้ดูแลระบบ</div></PageLayout>;
+  if (!allowed) return <PageLayout title="ค่าแรงออกหน่วย"><div style={card}>หน้านี้เปิดเฉพาะผู้ดูแลระบบ</div></PageLayout>;
   return (
     <PageLayout title="ค่าแรงออกหน่วย" maxWidth={1640}>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 14, alignItems: "center" }}>
