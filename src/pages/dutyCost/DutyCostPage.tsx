@@ -4,7 +4,7 @@ import { useAuth } from "../../context/AuthContext";
 import DashboardTab from "./DashboardTab";
 import CalcTab from "./CalcTab";
 import InfoTab from "./InfoTab";
-import { basisOf, type DutyOrder } from "./dutyCalc";
+import { allowances, basisOf, outByPlace, type DutyOrder } from "./dutyCalc";
 import { btn, card } from "./styles";
 
 type Tab = "dash" | "calc" | "info";
@@ -30,9 +30,12 @@ export default function DutyCostPage() {
   const years = useMemo(() => [...new Set((orders ?? []).map(o => Number(o.event_date.slice(0, 4)) + 543))].sort((a, b) => b - a), [orders]);
   const year = pickedYear ?? years[0] ?? null;
   const ofYear = useMemo(() => (orders ?? []).filter(o => Number(o.event_date.slice(0, 4)) + 543 === year), [orders, year]);
+  const allowance = useMemo(() => allowances(ofYear), [ofYear]);
   const active = ofYear.filter(o => !o.excluded);
   const todo = active.filter(o => o.labor === null).length;
   const stale = active.filter(o => o.labor !== null && o.basis !== basisOf(o)).map(o => o.order_no);
+
+  const unknown = active.filter(o => o.out_district === null && outByPlace(o) === null).map(o => o.order_no);
 
   if (!allowed) return <PageLayout title="ค่าแรงออกหน่วย"><div style={card}>หน้านี้เปิดเฉพาะผู้ดูแลระบบ</div></PageLayout>;
   return (
@@ -55,9 +58,15 @@ export default function DutyCostPage() {
           <button style={btn(false)} onClick={() => setTab("calc")}>ไปคำนวณ</button>
         </div>
       )}
+      {unknown.length > 0 && tab !== "info" && (
+        <div style={{ ...card, background: "#fff8e6", color: "#7a5200", display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+          <span>คำสั่ง {unknown.join(", ")} ไม่ได้ระบุอำเภอ จึงยังไม่คิดเบี้ยเลี้ยง</span>
+          <button style={btn(false)} onClick={() => setTab("info")}>ไปกำหนด</button>
+        </div>
+      )}
       {!orders ? !err && <div style={card}>กำลังโหลด…</div>
         : year === null ? <div style={card}>ยังไม่มีคำสั่งออกหน่วย</div>
-        : tab === "dash" ? <DashboardTab orders={active.filter(o => o.labor !== null)} year={year} />
+        : tab === "dash" ? <DashboardTab orders={active.filter(o => o.labor !== null)} year={year} allowance={allowance} />
         : tab === "calc" ? <CalcTab orders={orders} onSaved={load} />
         : <InfoTab key={year} orders={ofYear} onSaved={load} />}
     </PageLayout>

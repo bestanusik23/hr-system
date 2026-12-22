@@ -3,7 +3,7 @@ import type { DutyOrder } from "./dutyCalc";
 import { dashConfig, fillTemplate } from "./dashConfig";
 import { card } from "./styles";
 
-export default function DashboardTab({ orders, year }: { orders: DutyOrder[]; year: number }) {
+export default function DashboardTab({ orders, year, allowance }: { orders: DutyOrder[]; year: number; allowance: Map<number, number> }) {
   const [tpl, setTpl] = useState("");
   const [err, setErr] = useState("");
   const [height, setHeight] = useState(900);
@@ -16,7 +16,7 @@ export default function DashboardTab({ orders, year }: { orders: DutyOrder[]; ye
     return () => watcher.current?.disconnect();
   }, []);
 
-  const html = useMemo(() => tpl && orders.length ? fillTemplate(tpl, dashConfig(orders, year)) : "", [tpl, orders, year]);
+  const html = useMemo(() => tpl && orders.length ? fillTemplate(tpl, dashConfig(orders, year, allowance)) : "", [tpl, orders, year, allowance]);
 
   if (err) return <div role="alert" style={{ ...card, color: "#b91c1c" }}>{err}</div>;
   if (!orders.length) return <div style={card}>ยังไม่มีงานที่คำนวณค่าแรงแล้วในปี {year}</div>;

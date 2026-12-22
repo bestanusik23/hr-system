@@ -9,7 +9,7 @@ const SOURCES = ["", "ผู้มาตรวจจริง", "ตามแผ
 const fail = (error: string, status = 400) => Response.json({ ok: false, error }, { status });
 const dbFail = (e: unknown) => {
   const msg = e instanceof Error ? e.message : String(e);
-  return fail(msg.includes("no such table") ? "ยังไม่ได้รัน migration 0063_duty_order_cost.sql" : msg, 500);
+  return fail(msg.includes("no such table") ? "ยังไม่ได้รัน migration 0063_duty_order_cost.sql" : msg.includes("out_district") ? "ยังไม่ได้รัน migration 0064_duty_out_district.sql" : msg, 500);
 };
 async function auth(env: Env, request: Request): Promise<SessionUser | Response> {
   const user = await getSessionUser(env.HR_DB, getTokenFromCookie(request));
@@ -23,9 +23,9 @@ export const onRequestGet: PagesFunction<Env> = async (ctx) => {
   if (user instanceof Response) return user;
   try {
     const rows = await ctx.env.HR_DB.prepare(`
-      SELECT o.id, o.order_no, o.activity, o.place_name, o.event_date, o.staff_json,
+      SELECT o.id, o.order_no, o.activity, o.place_name, o.address, o.event_date, o.staff_json,
              COALESCE(c.job_type,'') AS job_type, c.recipients, COALESCE(c.recipient_source,'') AS recipient_source,
-             c.quoted, COALESCE(c.excluded,0) AS excluded, c.labor, COALESCE(c.is_estimate,0) AS is_estimate,
+             c.quoted, COALESCE(c.excluded,0) AS excluded, c.out_district, c.labor, COALESCE(c.is_estimate,0) AS is_estimate,
              COALESCE(c.basis,'') AS basis, c.updated_at
       FROM duty_orders o LEFT JOIN duty_order_cost c ON c.order_id = o.id
       WHERE o.event_date IS NOT NULL AND o.event_date <> ''
@@ -35,7 +35,7 @@ export const onRequestGet: PagesFunction<Env> = async (ctx) => {
 };
 
 interface Labor { order_id?: number; labor?: number; is_estimate?: boolean; basis?: string }
-interface Info { order_id?: number; job_type?: string; recipients?: number | null; recipient_source?: string; quoted?: number | null; excluded?: boolean }
+interface Info { order_id?: number; job_type?: string; recipients?: number | null; recipient_source?: string; quoted?: number | null; out_district?: number | null; excluded?: boolean }
 
 const isId = (v: unknown): v is number => Number.isInteger(v) && (v as number) > 0;
 const isAmount = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
@@ -61,17 +61,17 @@ export const onRequestPut: PagesFunction<Env> = async (ctx) => {
     `).bind(r.order_id, r.labor, r.is_estimate ? 1 : 0, String(r.basis ?? "").slice(0, 40), user.full_name));
   }
   for (const r of info) {
-    const rec = r.recipients ?? null, quoted = r.quoted ?? null;
+    const rec = r.recipients ?? null, quoted = r.quoted ?? null, out = r.out_district ?? null;
     if (!isId(r.order_id) || !JOB_TYPES.includes(r.job_type ?? "") || !SOURCES.includes(r.recipient_source ?? "")
-      || (rec !== null && !(Number.isInteger(rec) && rec > 0)) || (quoted !== null && !isAmount(quoted))) return fail("ข้อมูลงานไม่ถูกต้อง");
+      || (rec !== null && !(Number.isInteger(rec) && rec > 0)) || (quoted !== null && !isAmount(quoted)) || ![null, 0, 1].includes(out)) return fail("ข้อมูลงานไม่ถูกต้อง");
     // "excluded" เป็นทั้งชื่อคอลัมน์และชื่อแถวใหม่ของ UPSERT จึงต้องเขียน excluded.excluded
     stmts.push(db.prepare(`
-      INSERT INTO duty_order_cost (order_id, job_type, recipients, recipient_source, quoted, excluded, updated_by, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))
+      INSERT INTO duty_order_cost (order_id, job_type, recipients, recipient_source, quoted, out_district, excluded, updated_by, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
       ON CONFLICT(order_id) DO UPDATE SET job_type = excluded.job_type, recipients = excluded.recipients,
-        recipient_source = excluded.recipient_source, quoted = excluded.quoted, excluded = excluded.excluded,
+        recipient_source = excluded.recipient_source, quoted = excluded.quoted, out_district = excluded.out_district, excluded = excluded.excluded,
         updated_by = excluded.updated_by, updated_at = excluded.updated_at
-    `).bind(r.order_id, r.job_type ?? "", rec, rec === null ? "" : (r.recipient_source || "ตามแผน"), quoted, r.excluded ? 1 : 0, user.full_name));
+    `).bind(r.order_id, r.job_type ?? "", rec, rec === null ? "" : (r.recipient_source || "ตามแผน"), quoted, out, r.excluded ? 1 : 0, user.full_name));
   }
   stmts.push(db.prepare(
     "INSERT INTO activity_log (user_id, actor_name, module, action, entity_type, detail) VALUES (?,?,'order_out','duty_cost_save','duty_order',?)"

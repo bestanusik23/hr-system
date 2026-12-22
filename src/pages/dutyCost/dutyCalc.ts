@@ -2,8 +2,10 @@
 // กติกา: 1 วัน = เงินเดือน ÷ 30, นักศึกษาฝึกงาน = 0, คนที่ออกหลายงานในวันเดียวกันหารค่าแรงวันนั้นเท่ากันทุกงาน
 
 export interface DutyOrder {
-  id: number; order_no: string; activity: string; place_name: string; event_date: string; staff_json: string;
+  id: number; order_no: string; activity: string; place_name: string; address: string; event_date: string; staff_json: string;
   job_type: string; recipients: number | null; recipient_source: string; quoted: number | null; excluded: number;
+  /** null = ดูจากสถานที่ในหนังสือ, 1 = ต่างอำเภอ, 0 = ใน อ.เมืองเชียงราย */
+  out_district: number | null;
   labor: number | null; is_estimate: number; basis: string; updated_at: string | null;
 }
 export interface SalaryFile { fileName: string; month: string; people: Map<string, { days: number; salary: number }[]> }
@@ -37,6 +39,38 @@ export function basisOf(o: DutyOrder): string {
 }
 
 export const jobTypeOf = (o: DutyOrder) => o.job_type || (/วัคซีน/.test(o.activity) ? "ฉีดวัคซีน" : "ตรวจสุขภาพ");
+
+/** เบี้ยเลี้ยงต่อคนต่อวัน เมื่อออกนอก อ.เมืองเชียงราย */
+export const ALLOWANCE = 50;
+
+/** ยึดสถานที่ในหนังสือ: อำเภอที่ระบุในชื่อสถานที่ก่อน แล้วจึงดูที่อยู่ คืน null เมื่อไม่พบอำเภอ */
+export function outByPlace(o: Pick<DutyOrder, "place_name" | "address">): boolean | null {
+  for (const raw of [o.place_name, o.address]) {
+    const s = t(raw).replace(/เเ/g, "แ");
+    const district = s.match(/(?:อำเภอ|อ\.)\s*([ก-๙]+)/)?.[1];
+    if (!district) continue;
+    // [^ม] กัน "บมจ." ถูกอ่านเป็นจังหวัด
+    const province = s.match(/(?:จังหวัด|(?:^|[^ม])จ\.)\s*([ก-๙]+)/)?.[1];
+    return !district.startsWith("เมือง") || (!!province && !province.startsWith("เชียงรา"));
+  }
+  return /เมือง[\s,]*เชียงราย/.test(t(o.address)) ? false : null;
+}
+
+export const isOut = (o: DutyOrder): boolean => (o.out_district === null ? outByPlace(o) === true : o.out_district === 1);
+
+/** เบี้ยเลี้ยงรวมต่อคำสั่ง ทุกคนในรายชื่อได้คนละ 50 บาทต่อวัน คนที่ไปต่างอำเภอหลายงานในวันเดียวกันหารเท่ากันทุกงาน */
+export function allowances(orders: DutyOrder[]): Map<number, number> {
+  const out = orders.filter(o => !o.excluded && isOut(o));
+  const perDay = new Map<string, number>();
+  out.forEach(o => staffOf(o).forEach(p => { const k = o.event_date + p.key; perDay.set(k, (perDay.get(k) ?? 0) + 1); }));
+  // ปัดแบบสะสมเป็นสตางค์ ให้ส่วนแบ่งของแต่ละคนรวมกันได้ 50 บาทพอดี
+  const used = new Map<string, number>(), part = (i: number, n: number) => Math.round((ALLOWANCE * 100 * i) / n);
+  return new Map(out.map(o => [o.id, staffOf(o).reduce((s, p) => {
+    const k = o.event_date + p.key, i = used.get(k) ?? 0, n = perDay.get(k) ?? 1;
+    used.set(k, i + 1);
+    return s + part(i + 1, n) - part(i, n);
+  }, 0) / 100]));
+}
 
 /** อ่านรายงานเงินเดือนประจำเดือน (.xls) ทุกแผ่นงาน หาคอลัมน์จากหัวตาราง */
 export function parseSalary(sheets: unknown[][][], fileName: string): SalaryFile {
