@@ -1,4 +1,4 @@
-# ระบบบริหารทรัพยากรบุคคล · รพ.เชียงราย ราม
+# Smart HR · รพ.เชียงราย ราม
 
 ระบบ HR 5 ระบบ (recruit / eval / training / transfer / exec) — แปลงจาก design prototype เป็นระบบใช้งานจริง
 

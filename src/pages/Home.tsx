@@ -414,7 +414,7 @@ export default function Home() {
           <h1 style={{
             fontSize: 38, fontWeight: 800, color: "#0038c6",
             margin: "0 0 6px", letterSpacing: "-0.4px", lineHeight: 1.2,
-          }}>ระบบบริหารทรัพยากรบุคคล</h1>
+          }}>Smart HR</h1>
 
           <div style={{
             fontSize: 14, color: "#94a3b8", letterSpacing: "0.08em",

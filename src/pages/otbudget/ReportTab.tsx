@@ -571,7 +571,7 @@ export default function ReportTab({ year, onYearChange }: {
 
       {/* Print-only credit: which system produced this document, and when */}
       <div className="ot-credit">
-        พิมพ์จากระบบบริหารทรัพยากรบุคคล โรงพยาบาลเชียงราย ราม (HR System v3.0) · พิมพ์เมื่อ{" "}
+        พิมพ์จากระบบ Smart HR v3.0 โรงพยาบาลเชียงราย ราม · พิมพ์เมื่อ{" "}
         {printedAt.toLocaleDateString("th-TH", { day: "numeric", month: "long", year: "numeric" })}{" "}
         {printedAt.toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" })} น.
       </div>

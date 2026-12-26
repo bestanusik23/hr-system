@@ -85,7 +85,7 @@ export default function Login() {
 
             {/* Heading */}
             <h1 style={{ fontSize:36, fontWeight:700, color:"#12284C", lineHeight:1.18, marginBottom:8 }}>
-              ระบบบริหารทรัพยากรบุคคล
+              Smart HR
             </h1>
             <div style={{ fontSize:15, color:"#52607A", marginBottom:16, fontWeight:400 }}>
               โรงพยาบาลเชียงราย ราม
@@ -308,7 +308,7 @@ export default function Login() {
             © 2026 Chiangrai RAM Hospital. All rights reserved.
           </span>
           <div style={{ display:"flex", alignItems:"center", gap:7, fontSize:12, color:"#52607A", fontWeight:500 }}>
-            HR System v3.0
+            Smart HR v3.0
             <span style={{ width:7, height:7, borderRadius:"50%", background:"#16A34A", display:"inline-block" }} />
           </div>
         </div>
